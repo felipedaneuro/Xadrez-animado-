@@ -1,4 +1,6 @@
 FROM node:22-alpine
+# O health check do Coolify roda curl dentro do contêiner
+RUN apk add --no-cache curl
 WORKDIR /app
 COPY index.html sw.js manifest.webmanifest ./
 COPY css ./css
