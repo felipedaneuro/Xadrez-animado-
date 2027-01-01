@@ -1,4 +1,4 @@
-// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis. Podem rodar em paralelo.
+// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis biblioteca memoria progresso pacote. Podem rodar em paralelo.
 const assert = require('assert'), E = require('../js/engine.js')(), { OPENINGS, FINALS } = require('../js/data.js'), PUZZLES = require('../js/puzzles.js');
 const only = process.argv[2], part = (n, f) => { if (!only || only === n) { f(); console.log('ok', n); } };
 part('regras', () => {
@@ -31,4 +31,33 @@ part('cores', () => {
   // contorno OU miolo da peça precisa destacar do fundo em que ela pode estar
   for (const bg of ['sq1', 'sq2', 'sel', 'from', 'to', 'chk']) for (const p of ['w', 'b']) need.push([[p, p + '-o'], bg, 3]);
   let bad = 0; [0, 1].forEach(t => need.forEach(([a, b, min]) => { const r = Math.max(...[].concat(a).map(x => R(v[x][t], v[b][t]))); if (r < min) { bad++; console.log('FALHA', t ? 'escuro' : 'claro', a, b, r.toFixed(2), '<', min); } if (a === 'ring') console.log(t ? 'escuro' : 'claro', a, b, r.toFixed(1)); })); assert(!bad);
+});
+
+// Carrega os scripts do navegador que não são módulos, com localStorage de mentira
+function browser(files, store = {}) {
+  const fs = require('fs'), path = require('path'), src = files.map(f => fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8') + (f === 'engine' ? '\nconst Chess = ChessEngine();' : '')).join('\n'), pub = ['Chess', 'Library', 'Memory', 'Backup', 'LEARNED'];
+  const localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+  return new Function('localStorage', 'location', 'window', 'module', `${src}\nreturn { ${pub.map(n => `${n}: typeof ${n} === 'undefined' ? null : ${n}`).join()} };`)(localStorage, { protocol: 'file:' }, {}, undefined);
+}
+part('biblioteca', () => {
+  const { Library: L, Chess: C } = browser(['engine', 'book', 'library']), t = Date.now(), n = L.size(); console.log(n, 'posições do livro em', Date.now() - t, 'ms'); assert(n > 7000);
+  const at = s => C.replay(C.START, s.split(' ').filter(Boolean)); assert(L.moves(at(''), 0).length >= 3, 'poucas respostas no início');
+  assert.equal(L.moves(at('d2d4 g8f6 c2c4 e7e6 g1f3 d7d5')).map(e => e.u).sort().join(), L.moves(at('g1f3 d7d5 d2d4 g8f6 c2c4 e7e6')).map(e => e.u).sort().join(), 'transposição');
+  assert(/Siciliana/.test(L.name(['e2e4', 'c7c5'])), L.name(['e2e4', 'c7c5']));
+  for (let i = 0; i < 300; i++) { const p = C.parse(); for (let e; (e = L.pick(p, 0));) { const m = C.find(p, e.u); assert(m && e.q === 0); C.make(p, m); } } // 300 partidas só de teoria boa
+});
+part('memoria', () => {
+  const store = {}, { Memory: M, Chess: C, LEARNED } = browser(['engine', 'data', 'learned', 'memory', 'offline'], store), F = '4k3/8/8/8/8/8/4P3/4K3 w - - 0 1';
+  M.queue(F); M.queue(F); assert.equal(M.pending(), 1); assert.equal(M.next(), F); M.put(F, { move: 'e2e4', score: 30.4, depth: 9 }); assert.equal(M.pending(), 0); assert.equal(M.get(C.parse(F)).u, 'e2e4');
+  M.put(F, { move: 'e1d2', score: 1, depth: 3 }); assert.equal(M.get(C.parse(F)).u, 'e2e4', 'estudo raso não troca o fundo'); assert.equal(browser(['engine', 'data', 'learned', 'memory', 'offline'], store).Memory.get(C.parse(F)).u, 'e2e4', 'sobrevive a recarregar'); assert(/^XADREZM1\n4k3.*\|e2e4\|30\|9$/.test(M.dump()));
+  let n = 0; for (const l of LEARNED.split('\n').filter(Boolean)) { const [k, u] = l.split('|'), p = C.parse(k + ' - 0 1'); assert(C.find(p, u), l); n++; } console.log(n, 'posições estudadas conferidas');
+});
+part('progresso', () => {
+  const { Backup: B } = browser(['engine', 'data', 'learned', 'memory', 'offline']), N = { xp: 0, elo: 400, games: [], deck: [], pref: { rival: 0, side: 'w' }, game: null }, s = { ...N, xp: 77, elo: 512, games: [{ r: 1, res: 1, elo: 512, n: 20 }], deck: [{ fen: E.START, sol: 'e2e4', from: 'Téo', box: 1, due: 20000 }], pref: { rival: 2, side: 'b' } };
+  assert.deepEqual(B.open(B.pack(s), N), s); const c = B.pack(s);
+  for (const x of ['', 'oi', c.slice(0, -9), c.slice(8), B.pack({ ...s, xp: 'x' }), B.pack({ ...s, deck: 3 }), B.pack({ ...s, last: '<img src=x>' })]) assert.equal(B.open(x, N), null, x.slice(0, 20));
+  assert.equal(B.open(B.pack({ ...s, deck: [{ fen: 'lixo', sol: 'a1a1' }] }), N).deck.length, 0);
+});
+part('pacote', () => { // sw.js e dist precisam refletir os arquivos atuais, e nada pode apontar para a internet
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'); for (const [f, t] of Object.entries(require('../tools/build.js')())) { assert(fs.readFileSync(path.join(root, f), 'utf8') === t, `${f} desatualizado: rode node tools/build.js`); if (/html$/.test(f)) assert(!/(?:src|href)="(?!data:)[^"#]+"|url\((?!data:|#)|https?:\/\/(?!www\.w3\.org)/.test(t.replace(/^\/\/.*$/gm, '')), 'dependência externa'); }
 });

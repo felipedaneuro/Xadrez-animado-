@@ -1,0 +1,9 @@
+// Gerado por tools/build.js. Guarda o jogo inteiro no aparelho; a versão nova só entra quando a pessoa aceita.
+const CACHE = 'xadrez-animado-66119a8f0562', FILES = ["index.html","css/style.css","js/version.js","js/engine.js","js/data.js","js/puzzles.js","js/book.js","js/library.js","js/learned.js","js/memory.js","js/offline.js","js/cloud.js","js/art.js","js/motion.js","js/sound.js","js/board.js","js/drama.js","js/app.js","fonts/nunito.woff2","manifest.webmanifest","icons/180.png","icons/192.png","icons/512.png"];
+addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))));
+addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.all(l.filter(k => k.startsWith('xadrez-animado-') && k !== CACHE).map(k => caches.delete(k)))).then(() => clients.claim())));
+addEventListener('message', e => e.data === 'troca' && skipWaiting());
+addEventListener('fetch', e => {
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || !u.href.startsWith(registration.scope)) return;
+  const home = e.request.mode === 'navigate'; e.respondWith(caches.open(CACHE).then(c => c.match(home ? 'index.html' : e.request, { ignoreSearch: true })).then(r => r || fetch(e.request)));
+});

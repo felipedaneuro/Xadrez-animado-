@@ -3,11 +3,15 @@
 <head>
 <meta charset="utf-8">
 <title>Xadrez animado</title>
-<meta name="claude:search" content="Jogo de xadrez em português para aprender jogando. A pessoa enfrenta quatro bichos animados que avisam antes de punir um erro, revisa a partida, treina os próprios erros, táticas e finais, e ganha XP, Elo e ofensiva diária. Tema claro e escuro, trilha sonora e sons próprios. Chess game, trainer, puzzles, endgames, coach.">
+<meta name="claude:search" content="Jogo de xadrez em português para aprender jogando. A pessoa enfrenta quatro bichos animados que avisam antes de punir um erro, revisa a partida, treina os próprios erros, táticas e finais, e ganha XP, Elo e ofensiva diária. Livro com milhares de aberturas e respostas. Funciona sem internet. Tema claro e escuro, trilha sonora e sons próprios. Chess game, trainer, puzzles, endgames, coach.">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#151b20" media="(prefers-color-scheme: dark)">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/192.png">
+<link rel="apple-touch-icon" href="icons/180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Xadrez">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -15,9 +19,16 @@
 <div id="over"></div>
 <p id="live" class="sr" aria-live="polite"></p>
 <noscript>Este jogo precisa de JavaScript.</noscript>
+<script src="js/version.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/data.js"></script>
 <script src="js/puzzles.js"></script>
+<script src="js/book.js"></script>
+<script src="js/library.js"></script>
+<script src="js/learned.js"></script>
+<script src="js/memory.js"></script>
+<script src="js/offline.js"></script>
+<script src="js/cloud.js"></script>
 <script src="js/art.js"></script>
 <script src="js/motion.js"></script>
 <script src="js/sound.js"></script>

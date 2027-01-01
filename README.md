@@ -2,10 +2,13 @@
 
 Jogo de xadrez em português para aprender jogando: partidas contra quatro adversários, aviso antes de punir um erro, revisão, táticas e finais. Temas claro e escuro, trilha e efeitos sonoros próprios.
 
-Abra `index.html` no navegador. Não há build nem dependências (a fonte Nunito vem do Google Fonts).
+Abra `index.html` no navegador. Não há dependências e nada é buscado na internet: fonte, livro e motor vêm no pacote.
 
 - `js/engine.js`: regras, busca e tabela exata de rei e peão contra rei (roda em Web Workers)
 - `js/data.js`: adversários, aberturas, finais e temas
+- `js/book.js`, `js/library.js`: livro com 3.873 linhas de abertura (lichess-org/chess-openings, CC0), avaliadas pelo motor do jogo
+- `js/learned.js`, `js/memory.js`: posições estudadas a fundo; a memória cresce com as partidas de cada aparelho
+- `js/offline.js`, `js/cloud.js`: instalação, atualização, transporte do progresso e troca com o servidor
 - `js/puzzles.js`: táticas geradas por `tools/mine.js` e reunidas por `tools/merge.js`
 - `js/art.js`: peças, personagens e ícones em SVG
 - `js/motion.js`: gesto de cada peça (Web Animations API)
@@ -14,8 +17,28 @@ Abra `index.html` no navegador. Não há build nem dependências (a fonte Nunito
 - `js/board.js`: tabuleiro, toque, arraste e teclado
 - `js/app.js`: telas, partida, treino, revisão e progresso (localStorage)
 
-Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`.
+Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`, `biblioteca`, `memoria`, `progresso`, `pacote`.
 
 Peças, personagens, música e sons são originais. Projeto sem vínculo com o Duolingo.
 
 Para ouvir e ver cada efeito sem jogar: ajustes (na tela inicial) → Testar sons e cenas.
+
+## Publicar uma versão
+
+1. Mude o que quiser e suba o número em `js/version.js`.
+2. Rode `node tools/build.js`, que refaz `sw.js` e `dist/xadrez-animado.html` (o jogo inteiro em um arquivo).
+3. Rode os testes e faça o push. Quem instalou vê "Versão nova pronta" na tela inicial.
+
+## Servidor
+
+`Dockerfile` e `server/server.js` entregam o jogo instalável e recebem posições de quem ativou o envio. Node puro, sem banco externo e sem segredos.
+
+- Porta 3000; volume persistente em `/data`; saúde em `/api/saude`
+- `THINK_MS` e `REST_MS` (padrão 4000 cada): tempo de estudo por posição e descanso entre elas
+- O servidor ignora o lance recebido e calcula o seu, então um envio malicioso não altera as respostas
+
+Para trazer o que o servidor aprendeu ao repositório: salve `/api/base.txt` e rode `node tools/learn.js junta base.txt`.
+
+## Licenças de terceiros
+
+Nunito: SIL OFL 1.1 (`fonts/LICENSE-Nunito.txt`). Nomes de aberturas: lichess-org/chess-openings, CC0.
