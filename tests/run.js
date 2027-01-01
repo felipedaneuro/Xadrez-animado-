@@ -1,4 +1,4 @@
-// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis biblioteca memoria progresso pacote stockfish. Podem rodar em paralelo.
+// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis biblioteca memoria progresso pacote stockfish senha. Podem rodar em paralelo.
 const assert = require('assert'), E = require('../js/engine.js')(), { OPENINGS, FINALS } = require('../js/data.js'), PUZZLES = require('../js/puzzles.js');
 const only = process.argv[2], part = (n, f) => { if (!only || only === n) { f(); console.log('ok', n); } };
 part('regras', () => {
@@ -68,4 +68,32 @@ part('stockfish', () => { // motor de verdade, pelo mesmo caminho das ferramenta
     assert.deepEqual(await sf.ask('R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', 60), { depth: 0, score: -E.MATE, move: null }); assert.equal((await sf.ask('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 60)).score, 0);
     const p = E.parse(); for (let i = 0; i < 40 && !E.outcome(p); i++) { const r = await sf.ask(E.fen(p), 15), m = E.find(p, r.move); assert(m, r.move); E.make(p, m); } console.log('ok stockfish: 40 lances legais'); sf.quit();
   })().catch(e => { console.error('FALHA stockfish', e.message); process.exit(1); });
+});
+
+part('senha', () => { // servidor de verdade em pasta temporária; a senha é sorteada a cada execução
+  const fs = require('fs'), os = require('os'), path = require('path'), { spawn } = require('child_process'), rnd = () => require('crypto').randomBytes(12).toString('base64url'), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xadrez-')), kids = []; let port = 20000 + process.pid % 20000, log = '', B;
+  const up = async (senha, d = dir) => { port++; B = 'http://127.0.0.1:' + port; const env = { ...process.env, PORT: port, DATA_DIR: d, THINK_MS: 50, REST_MS: 50 }; delete env.SENHA_ACESSO; if (senha !== undefined) env.SENHA_ACESSO = senha; const c = spawn(process.execPath, [path.join(__dirname, '../server/server.js')], { env }); kids.push(c); for (const o of [c.stdout, c.stderr]) o.on('data', x => log += x); for (let i = 0; i < 100; i++) { try { await fetch(B + '/api/saude'); return c; } catch { await new Promise(r => setTimeout(r, 50)); } } throw Error('não subiu: ' + log); };
+  const get = (p, cookie, o = {}) => fetch(B + p, { redirect: 'manual', ...o, headers: { ...(cookie && { cookie }), ...o.headers } }), code = async (...a) => (await get(...a)).status, enter = (senha, h = {}) => get('/entrar', '', { method: 'POST', body: new URLSearchParams({ senha }), headers: h });
+  const SECRET = ['/', '/index.html', '/sw.js', '/js/app.js', '/js/learned.js', '/vendor/stockfish/stockfish.wasm', '/dist/xadrez-animado.html', '/api/base', '/api/base.txt', '/api/aprendizado', '/nada'], OPEN = ['/api/saude', '/manifest.webmanifest', '/icons/192.png', '/fonts/nunito.woff2'];
+  (async () => {
+    for (const bad of [undefined, '', '   ', 'curta']) { // sem senha válida: fechado, mas saudável
+      const c = await up(bad); for (const p of SECRET) assert.equal(await code(p), 503, p); for (const p of OPEN) assert.equal(await code(p), 200, p); assert.equal(await code('/entrar'), 503); assert.equal((await enter(bad || '')).status, 503); assert.equal(await code('/api/aprendizado', '', { method: 'POST', body: 'XADREZM1' }), 503); c.kill();
+    }
+    assert(/SENHA_ACESSO/.test(log));
+    const pw = 'ção ' + rnd() + '&=%$', wrong = rnd(); let c = await up(pw);
+    for (const p of SECRET) for (const method of ['GET', 'HEAD', 'POST', 'PUT']) assert.equal(await code(p, '', { method }), 401, method + p);
+    for (const p of ['/%2e%2e/api/base', '//api/base', '/api/base/', '/icons/../api/base', '/icons/%2e%2e/js/app.js', '/API/BASE']) assert([401, 500].includes(await code(p)), p); // nenhum desvio abre
+    for (const p of OPEN) assert.equal(await code(p), 200, p); assert.deepEqual(await (await get('/api/saude')).json(), { ok: true });
+    const form = await get('/', '', { headers: { accept: 'text/html' } }); assert.equal(form.status, 401); assert(/type="password"/.test(await form.text()));
+    assert.equal((await enter(wrong)).status, 401); assert.equal((await enter(pw, { 'sec-fetch-site': 'cross-site' })).status, 403); assert.equal((await get('/entrar', '', { method: 'POST', body: 'x'.repeat(9000) })).status, 413);
+    const r = await enter(` ${pw} `), set = r.headers.get('set-cookie'), k = set.split(';')[0]; assert.equal(r.status, 303); for (const x of ['HttpOnly', 'Secure', 'SameSite=Lax', 'Path=/', '__Host-']) assert(set.includes(x), x); assert(!set.includes(pw));
+    for (const p of SECRET.slice(0, 9)) assert.equal(await code(p, k), 200, p); assert.equal(await code('/nada', k), 404); assert(/private/.test((await get('/js/app.js', k)).headers.get('cache-control'))); assert.equal((await (await get('/api/saude', k)).json()).base, 0);
+    assert.equal((await (await get('/api/aprendizado', k, { method: 'POST', body: 'XADREZM1\n4k3/8/8/8/8/8/3P4/4K3 w -|d2d4|0|3' })).json()).novas, 1);
+    const [n, v] = k.split('='), [t, id, mac] = v.split('.'), forged = [`${(Date.now() + 1e6).toString(36)}.${id}.${mac}`, `${t}.${id}.${'A'.repeat(43)}`, `${t}.${id}.`, `${t}.${id}`, '', v.slice(0, -1)]; for (const f of forged) assert.equal(await code('/api/base', `${n}=${f}`), 401, 'cookie falso');
+    const signed = days => { const crypto = require('crypto'), h = (a, b) => crypto.createHmac('sha256', a).update(b).digest(), seed = Buffer.from(fs.readFileSync(path.join(dir, 'chave.txt'), 'utf8'), 'base64url'), x = `${(Date.now() - days * 864e5).toString(36)}.${id}`; return `${n}=${x}.${h(h(seed, 'sessao:' + pw), x).toString('base64url')}`; };
+    assert.equal(await code('/', signed(181)), 401, 'vencido'); assert((await get('/', signed(30))).headers.get('set-cookie'), 'renova'); assert(!(await get('/', k)).headers.get('set-cookie')); assert.equal(fs.statSync(path.join(dir, 'chave.txt')).mode & 0o77, 0);
+    for (let i = 0; i < 8; i++) await enter(wrong, { 'cf-connecting-ip': '9.9.9.9' }); assert.equal((await enter(pw, { 'cf-connecting-ip': '9.9.9.9' })).status, 429); assert.equal((await enter(pw, { 'cf-connecting-ip': '8.8.8.8' })).status, 303); assert.equal(await code('/', k), 200, 'limite não derruba quem já entrou');
+    c.kill(); await new Promise(x => c.on('exit', x)); c = await up(pw); assert.equal(await code('/', k), 200, 'sobrevive a reinício'); c.kill(); await new Promise(x => c.on('exit', x)); c = await up(rnd()); assert.equal(await code('/', k), 401, 'trocar a senha derruba');
+    for (const x of [pw, wrong, mac]) assert(!log.includes(x) && !fs.readdirSync(dir).some(f => fs.readFileSync(path.join(dir, f), 'utf8').includes(x)), 'segredo em log ou disco'); console.log('ok senha: bloqueio, acesso, cookies, limites e reinício');
+  })().then(() => 0, e => (console.error('FALHA senha', e.message), 1)).then(x => { kids.forEach(c => c.kill()); fs.rmSync(dir, { recursive: true, force: true }); process.exitCode ||= x; });
 });

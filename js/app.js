@@ -110,7 +110,7 @@ function settings() {
       <label class="rng" for="v-fx">Efeitos<input id="v-fx" type="range" min="0" max="100" value="${S.vol.fx * 100}"></label>
       <b>Tema</b><div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, t]) => `<button data-look="${v}" aria-pressed="${S.look === v}">${t}</button>`).join('')}</div>
       <div class="row"><button class="btn green" id="ok">Pronto</button>${$('.home') ? '<button class="btn ghost" id="lab">Testar sons e cenas</button>' : ''}</div><p class="fine" id="ver">${about()}</p>${Offline.state === 'ready' ? '<button class="btn text" id="upd">Procurar atualização</button>' : ''}</div></div>`;
-    if ($('#upd')) $('#upd').onclick = async () => { const v = $('#ver'); v.textContent = 'Procurando…'; const r = await Offline.check(); if (!v.isConnected) return; if (r === 'new') return Offline.apply(); v.textContent = r === 'same' ? `Você já tem a versão mais nova (${VERSION}).` : 'Sem internet agora. O jogo continua funcionando normalmente.'; };
+    if ($('#upd')) $('#upd').onclick = async () => { const v = $('#ver'); v.textContent = 'Procurando…'; const r = await Offline.check(); if (!v.isConnected) return; if (r === 'new') return Offline.apply(); if (r === 'locked') { v.textContent = 'Seu acesso venceu. O jogo continua funcionando; entre de novo para atualizar.'; $('#upd').textContent = 'Entrar'; $('#upd').onclick = enter; return; } v.textContent = r === 'same' ? `Você já tem a versão mais nova (${VERSION}).` : 'Sem internet agora. O jogo continua funcionando normalmente.'; };
     if ($('#lab')) $('#lab').onclick = () => { snd.fx('tap'); studio(); };
     over.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { S.look = b.dataset.look; look(); save(); draw(); $(`[data-look="${S.look}"]`, over).focus(); });
     for (const k of ['music', 'fx']) { const i = $('#v-' + k); i.oninput = () => { S.vol[k] = i.value / 100; snd.volume(S.vol.music, S.vol.fx); save(); }; if (k === 'fx') i.onchange = () => snd.fx('move', { type: 4 }); }
@@ -156,7 +156,7 @@ function lobby() {
     <div class="cards">${RIVALS.map((r, i) => `<button class="card" data-k="rival" data-v="${i}" aria-pressed="${p.rival === i}" style="--c:${r.color}"><span class="pic">${face(r.id, p.rival === i ? 'happy' : 'calm')}</span><b>${r.name}</b><span>${r.bio}</span><em>~${r.elo}</em></button>`).join('')}</div>
     <h2>Suas peças</h2>${group('side', [['w', 'Claras'], ['b', 'Escuras'], ['r', 'Sorteio']])}<h2>Seu tempo</h2>${group('time', [[5, '5 min'], [10, '10 min'], [15, '15 min'], [0, 'Livre']])}</div>
     <div class="cta">${btn('start', `Jogar com ${RIVALS[p.rival].name}`, 'green')}</div>` + tabs('play'), 'home has-cta', 'menu');
-  wire();
+  wire(); news();
   app.querySelectorAll('[data-k]').forEach(b => b.onclick = () => { const k = b.dataset.k, v = b.dataset.v; p[k] = k === 'side' ? v : k === 'train' ? v === 'true' : +v; save(); const y = scrollY; lobby(); scrollTo(0, y); $(`[data-k="${k}"][aria-pressed="true"]`).focus({ preventScroll: true }); });
   if (g) $('#resume').onclick = () => playGame(g);
   $('#start').onclick = async () => {
@@ -441,7 +441,11 @@ function confetti() {
 }
 lobby();
 // Aviso de versão nova: só na tela inicial, nunca no meio da partida
-function news() { const w = $('.lobby'); if (!w || !Offline.ready || $('#news')) return; w.insertAdjacentHTML('afterbegin', `<button id="news" class="resume"><span></span><b>Versão nova pronta. Atualizar agora</b>${ICON.next}</button>`); $('#news').onclick = () => Offline.apply(); }
+function news() {
+  const w = $('.lobby'), bar = (id, t, f) => { if ($('#' + id)) return; w.insertAdjacentHTML('afterbegin', `<button id="${id}" class="resume"><span></span><b>${t}</b>${ICON.next}</button>`); $('#' + id).onclick = f; }; if (!w) return;
+  if (Offline.ready) bar('news', 'Versão nova pronta. Atualizar agora', () => Offline.apply()); if (Cloud.locked) bar('enter', 'Entre de novo para receber atualizações', enter);
+}
+function enter() { location.href = 'entrar'; }
 Offline.start(news); setTimeout(() => Master.start(() => { const v = $('#ver'); if (v) v.textContent = about(); }), 300);
-setTimeout(() => Library.size(), 900); setTimeout(() => Cloud.sync(S.share), 3000); addEventListener('online', () => Cloud.sync(S.share));
+setTimeout(() => Library.size(), 900); const sync = () => Cloud.sync(S.share).then(news); setTimeout(sync, 3000); addEventListener('online', sync);
 }

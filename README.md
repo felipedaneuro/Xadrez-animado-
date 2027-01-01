@@ -18,7 +18,7 @@ Abra `index.html` no navegador. Não há dependências e nada é buscado na inte
 - `js/board.js`: tabuleiro, toque, arraste e teclado
 - `js/app.js`: telas, partida, treino, revisão e progresso (localStorage)
 
-Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`, `biblioteca`, `memoria`, `progresso`, `pacote`, `stockfish`. `tools/check.js` confere as táticas no Stockfish.
+Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`, `biblioteca`, `memoria`, `progresso`, `pacote`, `stockfish`, `senha`. `tools/check.js` confere as táticas no Stockfish.
 
 Peças, personagens, música e sons são originais. Projeto sem vínculo com o Duolingo.
 
@@ -32,13 +32,17 @@ Para ouvir e ver cada efeito sem jogar: ajustes (na tela inicial) → Testar son
 
 ## Servidor
 
-`Dockerfile` e `server/server.js` entregam o jogo instalável e recebem posições de quem ativou o envio. Node puro, sem banco externo e sem segredos.
+`Dockerfile` e `server/server.js` entregam o jogo instalável e recebem posições de quem ativou o envio. Node puro, sem banco externo.
 
+- **Senha:** cadastre `SENHA_ACESSO` (12 caracteres ou mais) no painel da hospedagem, nunca no repositório. Sem ela, ou se for curta, o jogo fica bloqueado e só `/api/saude` responde. No Coolify, deixe a variável disponível só em execução (não no build) e marcada como literal
+- O acesso dura 180 dias por navegador e se renova com o uso. Trocar a senha derruba todos. Quem já instalou continua jogando sem internet, mas precisa entrar de novo para atualizar e sincronizar
+- Abertos sem senha: saúde, tela de entrada, manifesto, ícones e fonte. O cookie exige `https`; por `http` só funciona em `localhost`
+- `/data/chave.txt` assina os acessos: não publique
 - Porta 3000; volume persistente em `/data`; saúde em `/api/saude`
 - `THINK_MS` e `REST_MS` (padrão 4000 cada): tempo de estudo por posição e descanso entre elas
 - O servidor ignora o lance recebido e calcula o seu, então um envio malicioso não altera as respostas
 
-Para trazer o que o servidor aprendeu ao repositório: salve `/api/base.txt` e rode `node tools/learn.js junta base.txt`.
+Para trazer o que o servidor aprendeu ao repositório: entre no jogo, salve `/api/base.txt` pelo navegador e rode `node tools/learn.js junta base.txt`.
 
 ## Licenças de terceiros
 

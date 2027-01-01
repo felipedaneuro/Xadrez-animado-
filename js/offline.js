@@ -13,8 +13,8 @@ const Offline = (() => {
       document.addEventListener('visibilitychange', () => !document.hidden && navigator.onLine && reg.update().catch(() => {}));
     } catch { reg = null; }
   }
-  // 'new' | 'same' | 'offline' | 'none'
-  async function check() { if (ready) return 'new'; if (!reg) return 'none'; try { await reg.update(); } catch { return 'offline'; } const w = reg.installing; if (w) await new Promise(ok => w.addEventListener('statechange', () => w.state !== 'installing' && ok())); return ready || reg.waiting ? 'new' : 'same'; }
+  // 'new' | 'same' | 'offline' | 'locked' | 'none'
+  async function check() { if (ready) return 'new'; if (!reg) return 'none'; try { await reg.update(); } catch { try { return (await fetch('sw.js', { method: 'HEAD', cache: 'no-store' })).status === 401 ? 'locked' : 'offline'; } catch { return 'offline'; } } const w = reg.installing; if (w) await new Promise(ok => w.addEventListener('statechange', () => w.state !== 'installing' && ok())); return ready || reg.waiting ? 'new' : 'same'; }
   return { start, check, apply: () => (ready || reg?.waiting)?.postMessage('troca'), get ready() { return !!ready; }, get state() { return state; } };
 })();
 const Backup = {

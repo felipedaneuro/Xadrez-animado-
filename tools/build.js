@@ -11,6 +11,7 @@ addEventListener('activate', e => e.waitUntil(caches.keys().then(l => Promise.al
 addEventListener('message', e => e.data === 'troca' && skipWaiting());
 addEventListener('fetch', e => {
   const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || !u.href.startsWith(registration.scope)) return;
+  if (u.pathname === new URL('entrar', registration.scope).pathname) return e.respondWith(fetch(e.request).catch(() => caches.open(CACHE).then(c => c.match('index.html')))); // tela de senha: sempre do servidor
   const home = e.request.mode === 'navigate'; e.respondWith(caches.open(CACHE).then(c => c.match(home ? 'index.html' : e.request, { ignoreSearch: true })).then(r => r || fetch(e.request)));
 });
 `;
