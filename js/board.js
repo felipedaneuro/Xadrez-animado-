@@ -44,7 +44,7 @@ class Board {
       const gone = move.fl === 2 ? (move.f & 0x70) | (move.t & 7) : move.t, prey = old.get(gone);
       if (prey && move.c) old.delete(gone);
       hit = use(move.f, move.t);
-      if (prey && move.c) { prey.el.classList.add('prey'); knocked(prey.el, x2 - x1, y2 - y1, hit); if (!instant && Math.abs(move.p) > 3) this.shake(x2 - x1, y2 - y1, hit); }
+      if (prey && move.c) { if (instant) prey.el.remove(); else impact(this, prey, gone, x2 - x1, y2 - y1, hit); }
       if (m.v !== v) { m.v = v; setTimeout(() => { $('.bod', m.el).innerHTML = pieceSVG(v); anim($('.bod', m.el), [tf(0, 0, 0, .3, 1.5), { ...tf(0, -14, 0, 1.35, 1.2), offset: .5 }, tf(0, 0)], { duration: 420, easing: 'ease-out' }); if (!instant) this.ring(move.t); }, instant ? 0 : hit); }
       if (move.fl > 2) { const r = move.fl === 3 ? [move.t + 1, move.t - 1] : [move.t - 2, move.t + 1]; if (old.has(r[0])) { old.get(r[0]).hop = true; use(r[0], r[1], 120); } }
     }
@@ -58,7 +58,11 @@ class Board {
       else if (!instant) anim($('.bod', el), [{ ...tf(0, 0, 0, .2), opacity: 0 }, tf(0, 0)], { duration: 200, easing: 'ease-out' });
     }
     for (const m of old.values()) { const a = instant ? null : anim(m.el, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'both' }); setTimeout(() => m.el.remove(), a ? 160 : 0); }
-    this.men = now; return hit;
+    this.men = now;
+    // rei em xeque treme enquanto durar a ameaça
+    const king = pos.side > 0 ? pos.kw : pos.kb, scared = king >= 0 && Chess.inCheck(pos) && !Chess.isMate(pos);
+    for (const [s, m] of now) if (s !== king || !scared) m.el.classList.remove('scared'); else setTimeout(() => this.pos === pos && m.el.classList.add('scared'), instant ? 0 : hit + 420);
+    return hit;
   }
   travel(m, from, to, instant, late) {
     const el = m.el, b = this.el.getBoundingClientRect(), c = b.width / 8 || 1, r = el.getBoundingClientRect(), x0 = r.left - b.left, y0 = r.top - b.top, held = m.held;
@@ -77,14 +81,10 @@ class Board {
     if (type === 4 || type === 2) setTimeout(() => this.el.isConnected && this.puff(to, 0, type === 4 ? 4 : 5, .6), dur * g.hit);
     return dur * g.hit + late;
   }
-  flash(html, frames, duration, delay = 0) { this.$fx.insertAdjacentHTML('beforeend', html); const el = this.$fx.lastElementChild; anim(el, frames, { duration, delay, fill: 'both' }); setTimeout(() => el.remove(), calm ? 0 : duration + delay); }
-  shake(dx, dy, delay) { const d = Math.hypot(dx, dy) || 1, x = dx / d * 5, y = dy / d * 5; anim(this.el, [{ transform: 'none' }, { transform: `translate(${x}px,${y}px)` }, { transform: `translate(${-x * .5}px,${-y * .5}px)` }, { transform: 'none' }], { duration: 190, delay }); }
+  flash(html, frames, duration, delay = 0, easing = 'linear') { this.$fx.insertAdjacentHTML('beforeend', html); const el = this.$fx.lastElementChild; anim(el, frames, { duration, delay, easing, fill: 'both' }); setTimeout(() => el.remove(), calm ? 0 : duration + delay); }
+  shake(dx, dy, delay, force = 5) { const d = Math.hypot(dx, dy) || 1, x = dx / d * force, y = dy / d * force; anim(this.el, [{ transform: 'none' }, { transform: `translate(${x}px,${y}px)` }, { transform: `translate(${-x * .6}px,${-y * .6}px)` }, { transform: `translate(${x * .3}px,${y * .3}px)` }, { transform: 'none' }], { duration: 170 + force * 14, delay }); }
   ring(s, cls = '') { this.flash(this.cell(s, 'ring ' + cls), [{ transform: 'scale(.5)', opacity: 1 }, { transform: 'scale(2.1)', opacity: 0 }], 620); }
   tremble(s) { const m = this.men.get(s); if (!m) return; this.ring(s, 'red'); anim($('.bod', m.el), [0, -7, 7, -6, 5, -3, 0].map(r => tf(r * .5, 0, r)), { duration: 420 }); }
-  settle(s, side) { // mate: rei tomba e o exército dele se curva em onda
-    const k = this.men.get(s), [x, y] = this.xy(s); if (k) k.el.classList.add('fall');
-    for (const [q, m] of this.men) { if (q === s || m.v * side < 0) continue; const [a, b] = this.xy(q); anim($('.bod', m.el), [tf(0, 0), tf(0, 5, a < x ? 11 : -11, .96)], { duration: 320, delay: 300 + Math.hypot(a - x, b - y) * 60, easing: 'ease-out', fill: 'both' }); }
-  }
 
   mark(list) { this.$marks.innerHTML = list.map(([s, c]) => this.cell(s, 'mark ' + c)).join(''); }
   aid(list) { this.$aid.innerHTML = list.map(([s, c]) => this.cell(s, 'mark ' + c)).join(''); }

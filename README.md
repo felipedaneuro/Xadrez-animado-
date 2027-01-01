@@ -10,9 +10,12 @@ Abra `index.html` no navegador. Não há build nem dependências (a fonte Nunito
 - `js/art.js`: peças, personagens e ícones em SVG
 - `js/motion.js`: gesto de cada peça (Web Animations API)
 - `js/sound.js`: trilha e efeitos sintetizados em Web Audio
+- `js/drama.js`: capturas por valor da peça, cinco quedas do rei e cenas de xeque-mate
 - `js/board.js`: tabuleiro, toque, arraste e teclado
 - `js/app.js`: telas, partida, treino, revisão e progresso (localStorage)
 
 Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`.
 
 Peças, personagens, música e sons são originais. Projeto sem vínculo com o Duolingo.
+
+Para ouvir e ver cada efeito sem jogar: ajustes (na tela inicial) → Testar sons e cenas.

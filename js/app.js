@@ -77,11 +77,15 @@ const evalBar = '<div class="ev" id="ev" role="img" aria-label="Avaliação da p
 function setEval(v) { const e = $('#ev'); if (!e) return; const p = 50 + 50 * (2 / (1 + Math.exp(-v / 260)) - 1); e.firstChild.style.transform = `scaleX(${Math.max(.03, Math.min(.97, p / 100))})`; e.lastChild.textContent = Math.abs(v) > 90000 ? (v > 0 ? 'Mate a seu favor' : 'Mate contra você') : Math.abs(v) < 50 ? 'Equilibrado' : `${v > 0 ? '+' : '−'}${(Math.abs(v) / 100).toFixed(1).replace('.', ',')}`; e.setAttribute('aria-label', 'Avaliação: ' + e.lastChild.textContent); }
 const sans = (start, moves) => { const p = Chess.parse(start); return moves.map(u => { const m = Chess.find(p, u), t = Chess.san(p, m), o = { t, n: p.full, w: p.side > 0 }; Chess.make(p, m); return o; }); };
 const marksOf = pos => { const l = [], u = pos.stack.length && pos.stack[pos.stack.length - 1].m; if (u) l.push([u.f, 'from'], [u.t, 'to']); if (Chess.inCheck(pos)) l.push([pos.side > 0 ? pos.kw : pos.kb, 'check']); return l; };
-function noise(board, m, hit, mine, pos, gain) { // som e poeira no instante do contato
-  const o = { pan: board.pan(m.t), type: Math.abs(m.p), hit: Math.abs(m.c) }, chk = Chess.inCheck(pos);
-  snd.fx(m.fl > 2 ? 'castle' : m.c ? 'take' : 'move', o, hit); if (m.pr) snd.fx('promo', o, hit); if (chk) snd.fx('check', o, hit + 70);
-  setTimeout(() => { if (!board.el.isConnected) return; if (m.c || m.pr) board.puff(m.t, gain); if (chk) board.tremble(pos.side > 0 ? pos.kw : pos.kb); }, hit);
+function noise(board, m, hit, pos, gain) { // som e poeira no instante do contato
+  const you = board.flip ? -1 : 1, o = { pan: board.pan(m.t), type: Math.abs(m.p), hit: Math.abs(m.c), mine: m.p * you > 0 }, k = pos.side > 0 ? pos.kw : pos.kb, chk = Chess.inCheck(pos), mate = chk && Chess.isMate(pos);
+  snd.fx(m.fl > 2 ? 'castle' : m.fl === 2 ? 'passant' : m.c ? 'take' : m.fl === 1 ? 'leap' : 'move', o, hit); if (m.pr) snd.fx('promo', o, hit);
+  if (chk && !mate) snd.fx(Chess.attackers(pos, k, -pos.side).length > 1 ? 'double' : o.mine ? 'check' : 'checked', o, hit + (Math.abs(m.c) === 5 ? 500 : 80));
+  setTimeout(() => { if (!board.el.isConnected) return; if (m.c || m.pr) board.puff(m.t, gain); if (chk) board.tremble(k); }, hit);
 }
+// Sorteia o fim do rei sem repetir até passar por todos
+const fate = () => { S.kills = S.kills?.length ? S.kills : shuffle(Object.keys(KILLS)); const k = S.kills.pop(); save(); return KILLS[k] ? k : 'tomba'; };
+const boom_ = (k, o, at) => snd.fx(k, { ...o, rockets: ROCKETS }, at);
 
 // ---------- Ajustes ----------
 function settings() {
@@ -90,7 +94,8 @@ function settings() {
       <label class="rng" for="v-music">Música<input id="v-music" type="range" min="0" max="100" value="${S.vol.music * 100}"></label>
       <label class="rng" for="v-fx">Efeitos<input id="v-fx" type="range" min="0" max="100" value="${S.vol.fx * 100}"></label>
       <b>Tema</b><div class="seg">${[['auto', 'Automático'], ['light', 'Claro'], ['dark', 'Escuro']].map(([v, t]) => `<button data-look="${v}" aria-pressed="${S.look === v}">${t}</button>`).join('')}</div>
-      <div class="row"><button class="btn green" id="ok">Pronto</button></div></div></div>`;
+      <div class="row"><button class="btn green" id="ok">Pronto</button>${$('.home') ? '<button class="btn ghost" id="lab">Testar sons e cenas</button>' : ''}</div></div></div>`;
+    if ($('#lab')) $('#lab').onclick = () => { snd.fx('tap'); studio(); };
     over.querySelectorAll('[data-look]').forEach(b => b.onclick = () => { S.look = b.dataset.look; look(); save(); draw(); $(`[data-look="${S.look}"]`, over).focus(); });
     for (const k of ['music', 'fx']) { const i = $('#v-' + k); i.oninput = () => { S.vol[k] = i.value / 100; snd.volume(S.vol.music, S.vol.fx); save(); }; if (k === 'fx') i.onchange = () => snd.fx('move', { type: 4 }); }
     $('#ok').onclick = () => { snd.fx('tap'); over.innerHTML = ''; const g = $('#gear'); if (g) g.focus(); };
@@ -98,6 +103,29 @@ function settings() {
   draw(); $('#ok').focus({ preventScroll: true });
 }
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('#ok', over)) $('#ok').click(); });
+
+// ---------- Estúdio: cada som e cena na hora ----------
+function studio() {
+  let mine = true, busy = 0;
+  const row = (t, l) => `<h2>${t}</h2><div class="chips">${l.map(([k, n]) => `<button data-fx="${k}">${n}</button>`).join('')}</div>`;
+  const my = go(`<div class="stage lab"><header class="top"><button id="quit" class="plain" aria-label="Sair">${ICON.x}</button><h1>Sons e cenas</h1></header><div id="board"></div><div class="wrap">
+    <div class="seg" id="who"><button data-m="1" aria-pressed="true">Você captura</button><button data-m="" aria-pressed="false">Você perde</button></div>
+    ${row('Captura', [[1, 'Peão'], [2, 'Cavalo'], [3, 'Bispo'], [4, 'Torre'], [5, 'Dama']])}${row('Lances', [['check', 'Xeque'], ['castle', 'Roque'], ['promo', 'Promoção']])}${row('Xeque-mate', Object.entries(KILLS).map(([k, [n]]) => ['k-' + k, 'Rei: ' + n.toLowerCase()]))}</div></div>`, 'play', 'study');
+  let board; const fresh = fen => { const el = document.createElement('div'); el.id = 'board'; $('#board').replaceWith(el); board = new Board(el, { onMove() {}, canMove: () => [] }); const p = Chess.parse(fen); board.show(p, { instant: true }); return p; };
+  const run = async k => {
+    const me = ++busy; over.innerHTML = ''; $('.stage').classList.remove('mourn'); let fen, u; const s = mine ? 1 : -1, flip = f => s > 0 ? f : f.replace(/[a-z]/gi, c => c < 'a' ? c.toLowerCase() : c.toUpperCase());
+    if (+k) { fen = flip(`6k1/5ppp/8/8/R3${' pnbrq'[k]}3/8/5PPP/6K1`); u = 'a4e4'; }
+    else if (k === 'check') { fen = s > 0 ? '4k3/5ppp/8/8/8/8/3P1PPP/R5K1' : 'r5k1/3p1ppp/8/8/8/8/5PPP/4K3'; u = s > 0 ? 'a1a8' : 'a8a1'; }
+    else if (k === 'castle') { fen = '4k3/5ppp/8/8/8/8/5PPP/4K2R'; u = 'e1g1'; } else if (k === 'promo') { fen = '8/P4ppp/5k2/8/8/8/5PPP/6K1'; u = 'a7a8q'; }
+    else { fen = s > 0 ? '6k1/3b1ppp/8/8/8/2N5/5PPP/R5K1' : 'r5k1/5ppp/2n5/8/8/8/3B1PPP/6K1'; u = s > 0 ? 'a1a8' : 'a8a1'; }
+    const side = s > 0 || k === 'castle' || k === 'promo' ? 'w' : 'b', p = fresh(`${fen} ${side} ${k === 'castle' ? 'K' : '-'} - 0 1`); await wait(350); if (me !== busy || my !== screen) return;
+    const m = Chess.find(p, u), b = Chess.material(p); Chess.make(p, m); const hit = board.show(p, { move: m }); board.mark(marksOf(p)); noise(board, m, hit, p, Chess.material(p) - b);
+    if (k.startsWith('k-')) { await wait(hit + 400); if (me !== busy || my !== screen) return; const kind = k.slice(2); if (mine) setTimeout(() => $('.cine') && confetti(), 500 + KILLS[kind][1]); await mateScene(board, { won: mine, king: p.side > 0 ? p.kw : p.kb, loser: p.side, kind, sub: mine ? 'Vitória!' : 'Seu rei caiu.', host: over, sound: boom_ }); if (my === screen) $('.stage').classList.remove('mourn'); }
+  };
+  fresh(Chess.START); $('#quit').onclick = lobby;
+  app.querySelectorAll('[data-fx]').forEach(b => { b.classList.add('quiet'); b.onclick = () => run(b.dataset.fx); });
+  app.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { mine = !!b.dataset.m; app.querySelectorAll('[data-m]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
+}
 
 const tabs = on => `<nav>${[['play', 'Jogar', ICON.play], ['drill', 'Praticar', ICON.target], ['me', 'Perfil', ICON.me]].map(([k, t, i]) => `<button data-tab="${k}" ${k === on ? 'aria-current="page"' : ''}>${i}<span>${t}${k === 'drill' && due().length ? `<em>${due().length}</em>` : ''}</span></button>`).join('')}</nav>`;
 const stats = () => `<header class="stats"><span class="c-elo">${ICON.elo}${S.elo}<small>Elo</small></span><span class="c-fire ${S.last === day() ? '' : 'off'}">${ICON.fire}${streak()}<small>${streak() === 1 ? 'dia' : 'dias'}</small></span><span class="c-xp">${ICON.bolt}${S.xp}<small>XP</small></span><button id="gear" class="plain" aria-label="Som e tema">${ICON.gear}</button></header>`;
@@ -158,7 +186,7 @@ function playGame(G) {
   async function play(m, mine) {
     const u = Chess.uci(m), fen = Chess.fen(pos), before = Chess.material(pos), prior = now_, note = (mine ? 'Você: ' : r.name + ': ') + Chess.san(pos, m);
     G.moves = G.moves[G.at] === u ? G.moves : [...line(), u]; G.at++; board.arrow([]); board.aid([]);
-    Chess.make(pos, m); const hit = board.show(pos, { move: m }); board.mark(marksOf(pos)); noise(board, m, hit, mine, pos, (Chess.material(pos) - before) * me); live.textContent = note;
+    Chess.make(pos, m); const hit = board.show(pos, { move: m }); board.mark(marksOf(pos)); noise(board, m, hit, pos, (Chess.material(pos) - before) * me); live.textContent = note;
     const end = Chess.outcome(pos), chk = Chess.inCheck(pos);
     if (end) { done = true; hud(); keep(); await wait(hit + 420); if (alive()) finish(end); return; }
     if (!mine) { keep(); if (chk) say('check', 'sly'); else if (m.c) say('take', 'happy'); else if (Math.random() < .25) say('idle', 'sly'); last = Date.now(); busy = false; hud(); think(); return; }
@@ -188,9 +216,8 @@ function playGame(G) {
   async function finish(end) {
     clearInterval(ticker); done = true; held = null; keep(); hud(); board.arrow([]); board.aid([]);
     const mate = end === 'mate', won = mate && pos.side !== me, lost = (mate && !won) || end === 'time' || end === 'resign', res = won ? 1 : lost ? 0 : .5, quit = end === 'resign';
-    if (mate) board.settle(pos.side > 0 ? pos.kw : pos.kb, pos.side);
-    const ok = fin ? res >= fin.goal : won; snd.tension(0); snd.fx(ok ? 'win' : lost ? 'lose' : 'draw', {}, 350);
-    say(won ? 'lose' : lost ? 'win' : 'draw', won ? 'sad' : lost ? 'happy' : 'calm'); if (ok) confetti();
+    const ok = fin ? res >= fin.goal : won; snd.tension(0); if (!mate) snd.fx(ok ? 'win' : lost ? 'lose' : 'draw', {}, 350); if (quit) { const k = me > 0 ? pos.kw : pos.kb; boom_('king-tomba', { pan: board.pan(k) }, 0); killKing(board, k, 'tomba'); }
+    say(won ? 'lose' : lost ? 'win' : 'draw', won ? 'sad' : lost ? 'happy' : 'calm'); if (ok && !mate) confetti();
     const text = { mate: won ? `Xeque-mate! Você venceu ${r.name}.` : `${r.name} deu xeque-mate em você!`, time: 'Seu tempo acabou.', timedraw: 'Seu tempo acabou, mas não há material para mate: empate.', resign: 'Você abandonou a partida.', stalemate: 'Afogamento: rei sem lances e sem xeque. Empate.', material: 'Empate por falta de material.', fifty: 'Empate: 50 lances sem captura nem peão.', repetition: 'Empate por repetição de posição.' }[end];
     const old = S.elo; let xp = quit ? 0 : ok ? 30 : res ? 20 : 15;
     if (fin) { if (ok) S.fin[fin.id] = 1; } else {
@@ -198,6 +225,7 @@ function playGame(G) {
       S.games.unshift({ r: G.rival, res, d: day(), elo: S.elo, casual: G.train, n: Math.ceil(G.at / 2) }); S.games.length = Math.min(200, S.games.length);
     }
     S.xp += xp; save();
+    if (mate) { const kind = fate(); if (won) setTimeout(() => alive() && $('.cine') && confetti(), 500 + KILLS[kind][1]); await mateScene(board, { won, king: pos.side > 0 ? pos.kw : pos.kb, loser: pos.side, kind, sub: won ? `${r.name} não tem para onde ir.` : 'Seu rei caiu.', host: over, sound: boom_ }); if (!alive()) return; } else if (quit) await wait(calm ? 0 : 1100);
     await sheet(ok ? 'good' : lost || fin ? 'bad' : '', `<h2>${text}</h2>${fin && !ok ? `<p>${fin.tip}</p>` : ''}`, [[0, 'Continuar', ok ? 'green' : lost || fin ? 'red' : 'blue']]);
     if (!alive()) return;
     if (fin) return results({ who: r, won: ok, quit, title: ok ? 'Final dominado!' : 'Quase lá!', splash: ok ? 'Técnica limpa!' : 'De novo!', text: ok ? 'Repita outro dia: técnica some sem uso.' : fin.tip, cells: [['Total de XP', ICON.bolt, xp, 'gold'], ['Finais', ICON.star, Object.keys(S.fin).length + '/' + FINALS.length, 'mint']], again: () => playFinal(fin), back: drill });
@@ -264,7 +292,7 @@ function review(job, me, r) {
   board.show(pts[0].pos, { instant: true });
   function show(i, quiet) {
     at = Math.max(0, Math.min(pts.length, i)); const q = at ? pts[at - 1] : null, fwd = q && at === was + 1, p = at < pts.length ? pts[at].pos : job.end;
-    const hit = board.show(p, { move: fwd ? q.m : null }); if (!quiet && at !== was) { if (fwd) noise(board, q.m, hit, true, p, 0); else snd.fx('move', {}, 120); } was = at;
+    const hit = board.show(p, { move: fwd ? q.m : null }); if (!quiet && at !== was) { if (fwd) noise(board, q.m, hit, p, 0); else snd.fx('move', {}, 120); } was = at;
     $('#prev').disabled = !at; $('#fwd').disabled = at >= pts.length; board.arrow([]); strip(); const e = job.evals[at]; if (e) setEval(e.score * p.side * me);
     if (!q) { board.mark([]); return box.say('Avance com a seta. Eu comento os seus lances.', 'calm'); }
     const g = q.side === me ? gr(at - 1) : null; board.mark([[q.m.f, 'from'], [q.m.t, g === null ? 'to' : 'g' + g]]);
@@ -312,7 +340,7 @@ function session(kind) {
     $('#quit').onclick = () => drill();
     $('#hint').onclick = () => { if (lock) return; const m = key(); hint++; fail(); snd.fx('hint'); if (hint === 1) { board.aid([[m.f, 'tip']]); box.say(`O lance é com ${ART[Math.abs(m.p)]}.`, 'sly'); } else { board.arrow([[Chess.uci(m), 'tip']]); } };
     $('#show').onclick = async () => { if (lock) return; fail(); lock = true; const m = key(); move(m); await wait(900); if (!alive()) return; await goOn(); await done(false, `A solução era ${Chess.san(Chess.parse(x.fen), Chess.find(Chess.parse(x.fen), x.sol))}.`); };
-    function move(m) { const b = Chess.material(pos); board.arrow([]); board.aid([]); Chess.make(pos, m); const hit = board.show(pos, { move: m }); board.mark(marksOf(pos)); noise(board, m, hit, true, pos, (Chess.material(pos) - b) * me); if (Chess.isMate(pos)) setTimeout(() => board.el.isConnected && board.settle(pos.side > 0 ? pos.kw : pos.kb, pos.side), hit + 150); return hit; }
+    function move(m) { const b = Chess.material(pos); board.arrow([]); board.aid([]); Chess.make(pos, m); const hit = board.show(pos, { move: m }); board.mark(marksOf(pos)); noise(board, m, hit, pos, (Chess.material(pos) - b) * me); if (Chess.isMate(pos)) { const k = pos.side > 0 ? pos.kw : pos.kb, kind = fate(); boom_('king-' + kind, { pan: board.pan(k) }, hit + 150); setTimeout(() => { if (board.el.isConnected) { killKing(board, k, kind); armies(board, k, pos.side, true, 300); } }, hit + 150); } return hit; }
     // mostra a continuação para o ganho ficar visível
     async function goOn() { for (let n = 0; n < 2 && !Chess.outcome(pos); n++) { const e = left < mate && n % 2 ? null : await evalAt(lab, Chess.fen(pos), [], 200); if (!alive()) return; move(e ? Chess.find(pos, e.move) : key()); await wait(850); if (!alive()) return; } }
     async function onMove(m) {
