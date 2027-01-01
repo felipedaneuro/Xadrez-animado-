@@ -1,4 +1,4 @@
-// Conteúdo: adversários e trilha. Cada exercício é conferido em tests/run.js.
+// Conteúdo: adversários, aberturas, finais e temas. Tudo é conferido em tests/run.js.
 const RIVALS = [
   { id: 'teo', name: 'Téo', elo: 400, art: 'o', bio: 'Distraído. Larga peça no caminho.', color: '#58cc70',
     say: { hi: ['Opa, chegou visita!', 'Senta aí, tem tangerina.'], take: ['Opa, essa era sua?', 'Nham. Obrigado.'], lost: ['Ih, nem vi.', 'Era de estimação!'], check: ['Xeque! Acho.', 'Xeque, com todo respeito.'], checked: ['Calma, calma…', 'Eita, meu rei!'], idle: ['Hmm, que preguiça.', 'Vou por aqui.', 'Tá gostoso o jogo.'], win: ['Ganhei? Ganhei!'], lose: ['Boa! Aceita uma tangerina?'], draw: ['Empate combina comigo.'] } },
@@ -9,45 +9,23 @@ const RIVALS = [
   { id: 'barao', name: 'Barão', elo: 1600, art: 'o', bio: 'Pune qualquer peça solta.', color: '#2ec4b6',
     say: { hi: ['Ah, um desafiante.', 'Limpe os sapatos antes de perder.'], take: ['Mordida precisa.', 'Delicioso. O próximo?'], lost: ['Um sacrifício calculado. Talvez.', 'Que petulância!'], check: ['Xeque, meu caro.', 'O rei, por gentileza.'], checked: ['Meu monóculo caiu!', 'Atrevimento notável.'], idle: ['Previsível.', 'Já vi esse filme.', 'Prossiga, estou ouvindo.'], win: ['Como previsto às nove e quinze.'], lose: ['Impossível! Revanche ao amanhecer.'], draw: ['Um empate. Que deselegante.'] } }];
 
-// star: recolher estrelas; mate: n lances; best: lance único; why: explicação após responder
-const star = (piece, at, stars, walls = []) => ({ t: 'star', piece, at, stars, walls });
-const mate = (fen, n, tip) => ({ t: 'mate', fen, n, tip });
-const best = (ask, fen, sol, why, tip) => ({ t: 'best', ask, fen, sol, why, tip });
+// Aberturas: nome + lances. Servem de livro para os adversários e de legenda na partida.
+const OPENINGS = [
+  ['Abertura do Peão do Rei', 'e2e4'], ['Abertura do Peão da Dama', 'd2d4'], ['Abertura Inglesa', 'c2c4 e7e5 b1c3 g8f6'], ['Abertura Réti', 'g1f3 d7d5 c2c4'], ['Ataque Larsen', 'b2b3 e7e5 c1b2 b8c6'], ['Abertura Bird', 'f2f4 d7d5 g1f3'],
+  ['Abertura Espanhola', 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1'], ['Espanhola: Defesa Berlinense', 'e2e4 e7e5 g1f3 b8c6 f1b5 g8f6 e1g1 f6e4'], ['Abertura Italiana', 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3'], ['Defesa dos Dois Cavalos', 'e2e4 e7e5 g1f3 b8c6 f1c4 g8f6 d2d3'], ['Gambito Evans', 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 b2b4 c5b4 c2c3'],
+  ['Partida Escocesa', 'e2e4 e7e5 g1f3 b8c6 d2d4 e5d4 f3d4 g8f6'], ['Partida dos Quatro Cavalos', 'e2e4 e7e5 g1f3 b8c6 b1c3 g8f6'], ['Defesa Petrov', 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4'], ['Defesa Philidor', 'e2e4 e7e5 g1f3 d7d6 d2d4'], ['Partida Vienense', 'e2e4 e7e5 b1c3 g8f6'], ['Gambito do Rei', 'e2e4 e7e5 f2f4 e5f4 g1f3'],
+  ['Defesa Siciliana', 'e2e4 c7c5 g1f3'], ['Siciliana Najdorf', 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6'], ['Siciliana Dragão', 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 g7g6'], ['Siciliana Alapin', 'e2e4 c7c5 c2c3 g8f6 e4e5 f6d5'], ['Siciliana Fechada', 'e2e4 c7c5 b1c3 b8c6 g2g3'],
+  ['Defesa Francesa', 'e2e4 e7e6 d2d4 d7d5 b1c3 g8f6'], ['Francesa: Avanço', 'e2e4 e7e6 d2d4 d7d5 e4e5 c7c5 c2c3'], ['Defesa Caro-Kann', 'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5'], ['Caro-Kann: Avanço', 'e2e4 c7c6 d2d4 d7d5 e4e5 c8f5'], ['Defesa Escandinava', 'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5'], ['Defesa Alekhine', 'e2e4 g8f6 e4e5 f6d5 d2d4'], ['Defesa Pirc', 'e2e4 d7d6 d2d4 g8f6 b1c3 g7g6'],
+  ['Gambito da Dama', 'd2d4 d7d5 c2c4'], ['Gambito da Dama Recusado', 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6'], ['Gambito da Dama Aceito', 'd2d4 d7d5 c2c4 d5c4 g1f3 g8f6'], ['Defesa Eslava', 'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6'], ['Sistema Londres', 'd2d4 d7d5 c1f4 g8f6 e2e3'], ['Defesa Índia do Rei', 'd2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6'], ['Defesa Grünfeld', 'd2d4 g8f6 c2c4 g7g6 b1c3 d7d5'], ['Defesa Nimzo-Índia', 'd2d4 g8f6 c2c4 e7e6 b1c3 f8b4'], ['Defesa Índia da Dama', 'd2d4 g8f6 c2c4 e7e6 g1f3 b7b6'], ['Defesa Holandesa', 'd2d4 f7f5 g2g3 g8f6'], ['Benoni Moderna', 'd2d4 g8f6 c2c4 c7c5 d4d5 e7e6'], ['Abertura Catalã', 'd2d4 g8f6 c2c4 e7e6 g2g3 d7d5']].map(([n, m]) => [n, m.split(' ')]);
 
-const UNITS = [
-  { title: 'Como as peças andam', color: '#00c48c', deep: '#00916a', host: 0, nodes: [
-    { k: 'lesson', icon: 'rook', title: 'A torre', ex: [star('R', 'a1', ['a6', 'f6']), star('R', 'd4', ['d8', 'h8', 'h2']), star('R', 'a1', ['c1', 'c7', 'g7'], ['a4', 'e1', 'c8'])] },
-    { k: 'lesson', icon: 'bishop', title: 'O bispo', ex: [star('B', 'c1', ['g5', 'e7']), star('B', 'f1', ['b5', 'e8']), star('B', 'd4', ['a7', 'h2', 'f8'], ['e5', 'c3'])] },
-    { k: 'lesson', icon: 'queen', title: 'A dama', ex: [star('Q', 'd1', ['d7', 'h3']), star('Q', 'a1', ['a8', 'h8', 'e5']), star('Q', 'e4', ['b7', 'g7', 'g1'], ['e6', 'd4', 'f3'])] },
-    { k: 'lesson', icon: 'knight', title: 'O cavalo', ex: [star('N', 'b1', ['c3', 'd5']), star('N', 'e4', ['f6', 'g8', 'e7']), star('N', 'g1', ['f3', 'e5', 'f7', 'h8'], ['g2', 'f2', 'h2'])] },
-    { k: 'lesson', icon: 'king', title: 'Rei e peão', ex: [star('K', 'e1', ['e2', 'f3', 'g4']),
-      best('Capture com o peão:', '4k3/8/8/3rp3/4P3/8/8/4K3 w - - 0 1', ['e4d5'], 'O peão anda para a frente, mas captura na diagonal.', 'Olhe as duas casas na diagonal do peão.'),
-      best('Promova o peão:', '8/4P1k1/8/8/8/8/8/4K3 w - - 0 1', ['e7e8q'], 'Na última fileira o peão vira outra peça. Quase sempre, dama.', 'Falta uma casa.')] },
-    { k: 'chest', title: 'Baú' },
-    { k: 'game', rival: 0, title: 'Partida com Téo' }] },
-  { title: 'Xeque-mate em um lance', color: '#3db2ff', deep: '#1b7fc4', host: 1, nodes: [
-    { k: 'lesson', icon: 'rook', title: 'Mate de torre', ex: [mate('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 1, 'O rei está preso atrás dos próprios peões.'), mate('7k/8/6K1/8/8/8/8/R7 w - - 0 1', 1, 'Seu rei já tirou as casas da frente.'), mate('6k1/R7/8/8/8/8/8/1R4K1 w - - 0 1', 1, 'Uma torre fecha a 7ª fileira. E a outra?')] },
-    { k: 'lesson', icon: 'queen', title: 'Mate de dama', ex: [mate('7k/8/5K2/8/8/8/8/6Q1 w - - 0 1', 1, 'Dama colada no rei, com apoio.'), mate('r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 0 1', 1, 'f7 é a casa mais fraca das pretas.'), mate('5rk1/5ppp/8/6N1/8/3Q4/5PPP/6K1 w - - 0 1', 1, 'O cavalo protege a casa da dama.')] },
-    { k: 'lesson', icon: 'knight', title: 'Cavalo e bispos', ex: [mate('6rk/6pp/8/6N1/8/8/8/6K1 w - - 0 1', 1, 'O rei está sufocado pelas próprias peças.'), mate('7k/8/6K1/8/2B5/8/3B4/8 w - - 0 1', 1, 'Um bispo já vigia g8. Use o outro.'), mate('7k/R7/5N2/8/8/8/8/6K1 w - - 0 1', 1, 'O cavalo apoia a torre em h7.')] },
-    { k: 'chest', title: 'Baú' },
-    { k: 'game', rival: 1, title: 'Partida com Zuca' }] },
-  { title: 'Garfos, cravadas e espetos', color: '#c77dff', deep: '#8e44cc', host: 2, nodes: [
-    { k: 'lesson', icon: 'knight', title: 'Garfos', ex: [
-      best('Ataque duas peças de uma vez:', 'r3k3/pp6/8/3N4/8/8/PP6/4K3 w - - 0 1', ['d5c7'], 'Xeque no rei e ataque à torre: ela não tem como fugir.', 'Procure um xeque de cavalo.'),
-      best('Ataque duas peças de uma vez:', '3q3k/6pp/8/4N3/8/8/6PP/6K1 w - - 0 1', ['e5f7'], 'O cavalo ataca rei e dama. O rei precisa sair primeiro.', 'Qual casa toca h8 e d8?'),
-      best('Peão também faz garfo:', '4k3/5ppp/8/2b1n3/8/2P5/3P1PPP/6K1 w - - 0 1', ['d2d4'], 'Um peão ataca bispo e cavalo ao mesmo tempo.', 'Empurre duas casas.')] },
-    { k: 'lesson', icon: 'bishop', title: 'Cravadas', ex: [
-      best('Crave a dama:', '4k3/3q1ppp/8/8/P7/3B4/1P3PPP/6K1 w - - 0 1', ['d3b5'], 'A dama não sai da diagonal: o rei está atrás dela.', 'Dama e rei estão na mesma diagonal.'),
-      best('Crave a dama:', '4k3/pp3ppp/4q3/8/8/8/5PPP/R2R2K1 w - - 0 1', ['d1e1'], 'Na coluna e, a dama está presa na frente do rei.', 'Dama e rei estão na mesma coluna.')] },
-    { k: 'lesson', icon: 'rook', title: 'Espetos', ex: [
-      best('Dê xeque e ganhe o que está atrás:', '4q3/8/8/4k3/8/8/5PPP/R5K1 w - - 0 1', ['a1e1'], 'O rei sai da coluna e a dama fica para a torre.', 'O rei está na frente da dama.'),
-      best('Dê xeque e ganhe o que está atrás:', '8/1r6/8/3k4/8/8/4B1PP/6K1 w - - 0 1', ['e2f3'], 'O rei sai da diagonal e a torre cai.', 'Rei e torre estão na mesma diagonal.')] },
-    { k: 'chest', title: 'Baú' },
-    { k: 'game', rival: 2, title: 'Partida com Dona Rita' }] },
-  { title: 'Mate em dois lances', color: '#ff7a59', deep: '#c94a2b', host: 3, nodes: [
-    { k: 'lesson', icon: 'rook', title: 'Escadinha', ex: [mate('6k1/8/8/8/8/8/R7/1R4K1 w - - 0 1', 2, 'Primeiro feche a 7ª fileira.'), mate('2rr2k1/5ppp/8/8/8/8/3Q1PPP/3R2K1 w - - 0 1', 2, 'Troque na 8ª: sua torre chega depois.')] },
-    { k: 'lesson', icon: 'queen', title: 'Sacrifício', ex: [mate('5r1k/6pp/7N/8/2Q5/8/8/6K1 w - - 0 1', 2, 'Entregue a dama para sufocar o rei.'), mate('7k/8/4K3/8/8/8/8/6Q1 w - - 0 1', 2, 'Traga o rei. A dama termina o serviço.'),
-      best('Promova com inteligência:', '8/2q1P1k1/8/8/8/8/6PP/6K1 w - - 0 1', ['e7e8n'], 'Virar cavalo dá xeque e ataca a dama. Virar dama deixaria dama contra dama.', 'Dama nem sempre é a melhor promoção.')] },
-    { k: 'chest', title: 'Baú' },
-    { k: 'game', rival: 3, title: 'Partida com Barão' }] }];
-if (typeof module !== 'undefined') module.exports = { UNITS, RIVALS };
+// Finais para jogar até o fim contra o Barão. goal 1 = vencer, .5 = segurar o empate.
+const FINALS = [
+  { id: 'qk', name: 'Dama contra rei', fen: '8/8/8/4k3/8/8/8/3QK3 w - - 0 1', me: 1, goal: 1, tip: 'Encurrale na borda com a dama a salto de cavalo do rei. Cuidado com o afogamento.' },
+  { id: 'rrk', name: 'Duas torres', fen: '8/8/8/4k3/8/8/8/R3K2R w - - 0 1', me: 1, goal: 1, tip: 'Uma torre fecha a fileira, a outra dá xeque. Suba em escada.' },
+  { id: 'rk', name: 'Torre contra rei', fen: '8/8/8/4k3/8/8/8/R3K3 w - - 0 1', me: 1, goal: 1, tip: 'Reis frente a frente, xeque de lado. A torre corta, o rei empurra.' },
+  { id: 'kp', name: 'Rei e peão: oposição', fen: '8/8/8/4k3/8/4K3/4P3/8 b - - 0 1', me: 1, goal: 1, tip: 'O rei vai na frente do peão. Ocupe a casa em frente ao rei dele.' },
+  { id: 'luc', name: 'Posição de Lucena', fen: '3K4/3P1k2/8/8/8/8/2r5/4R3 w - - 0 1', me: 1, goal: 1, tip: 'Construa a ponte: torre na 4ª fileira para tapar os xeques.' },
+  { id: 'def', name: 'Segure o empate', fen: '4k3/8/8/4K3/4P3/8/8/8 b - - 0 1', me: -1, goal: .5, tip: 'Fique na frente do peão e recue sempre em linha reta.' }];
+
+const THEMES = [['mix', 'Misto', 'Sem saber o tema, como na partida', 5], ['m1', 'Mate em 1', 'Reconhecer o padrão', 4], ['m2', 'Mate em 2', 'Calcular a resposta', 4], ['garfo', 'Garfos', 'Dois alvos, um lance', 2], ['solta', 'Peças soltas', 'Capturar o que está sem defesa', 1], ['combo', 'Combinações', 'Ganhar material à força', 3]];
+if (typeof module !== 'undefined') module.exports = { RIVALS, OPENINGS, FINALS, THEMES };

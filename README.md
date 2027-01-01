@@ -1,19 +1,18 @@
 # Xadrez animado
 
-Jogo de xadrez em português, com trilha de lições, adversários animados e revisão de partida.
+Jogo de xadrez em português para aprender jogando: partidas contra quatro adversários, aviso antes de punir um erro, revisão, táticas e finais. Temas claro e escuro, trilha e efeitos sonoros próprios.
 
 Abra `index.html` no navegador. Não há build nem dependências (a fonte Nunito vem do Google Fonts).
 
-- `js/engine.js`: regras completas e busca (roda num Web Worker)
-- `js/data.js`: adversários e exercícios da trilha
+- `js/engine.js`: regras, busca e tabela exata de rei e peão contra rei (roda em Web Workers)
+- `js/data.js`: adversários, aberturas, finais e temas
+- `js/puzzles.js`: táticas geradas por `tools/mine.js` e reunidas por `tools/merge.js`
 - `js/art.js`: peças, personagens e ícones em SVG
-- `js/board.js`: tabuleiro, animações, toque, arraste e teclado
-- `js/app.js`: telas, partida, lições, revisão e progresso (localStorage)
+- `js/motion.js`: gesto de cada peça (Web Animations API)
+- `js/sound.js`: trilha e efeitos sintetizados em Web Audio
+- `js/board.js`: tabuleiro, toque, arraste e teclado
+- `js/app.js`: telas, partida, treino, revisão e progresso (localStorage)
 
-Testes, que podem rodar em paralelo:
+Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`.
 
-    node tests/run.js regras
-    node tests/run.js trilha
-    node tests/run.js niveis
-
-Peças e personagens são desenhos originais. Projeto sem vínculo com o Duolingo.
+Peças, personagens, música e sons são originais. Projeto sem vínculo com o Duolingo.

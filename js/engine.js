@@ -77,6 +77,30 @@ function ChessEngine() {
     return false;
   }
 
+  // Casas de onde o lado `by` ataca (ou defende) a casa s
+  function attackers(p, s, by) {
+    const b = p.b, out = [];
+    for (const d of [15, 17]) { const q = s + d * by; if (!(q & 0x88) && b[q] === P * by) out.push(q); }
+    for (const d of KNIGHT) { const q = s + d; if (!(q & 0x88) && b[q] === N * by) out.push(q); }
+    for (const d of ALL) {
+      const line = ORTH.includes(d) ? R : B;
+      for (let q = s + d, n = 1; !(q & 0x88); q += d, n++) { const v = b[q] * by; if (!b[q]) continue; if (v === line || v === Q || (v === K && n === 1)) out.push(q); break; }
+    }
+    return out;
+  }
+  // Peças de `side` que perdem material se nada for feito
+  function loose(p, side) {
+    const out = [];
+    for (let s = 0; s < 128; s++) {
+      if (s & 0x88 || p.b[s] * side <= 0) continue;
+      const t = Math.abs(p.b[s]); if (t === K) continue;
+      const a = attackers(p, s, -side); if (!a.length) continue;
+      const cheap = Math.min(...a.map(q => VALUE[Math.abs(p.b[q])] || 9999)), held = attackers(p, s, side).length;
+      if (!held || cheap + 50 < VALUE[t]) out.push(s);
+    }
+    return out;
+  }
+
   const inCheck = (p, side = p.side) => { const k = side > 0 ? p.kw : p.kb; return k >= 0 && attacked(p, k, -side); };
 
   function pseudo(p, capsOnly) {
@@ -234,20 +258,57 @@ function ChessEngine() {
     [-30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -30,-40,-40,-50,-50,-40,-40,-30, -20,-30,-30,-40,-40,-30,-30,-20, -10,-20,-20,-20,-20,-20,-20,-10, 15,15,-5,-10,-10,-5,15,15, 20,32,12,-5,0,8,34,20]];
   const center = s => { const r = s >> 4, f = s & 7; return Math.max(3 - r, r - 4) + Math.max(3 - f, f - 4); };
 
+  // Rei e peão contra rei: resultado exato por análise retrógrada (gerada uma vez, sob demanda).
+  let KPK = null;
+  function buildKPK() {
+    const T = new Uint8Array(2 * 64 * 64 * 64), near = [], ix = (w, k, b, pw) => ((w * 64 + k) * 64 + b) * 64 + pw; // 0 ?, 1 ganha, 2 empate, 3 inválida
+    for (let s = 0; s < 64; s++) near.push([-9, -8, -7, -1, 1, 7, 8, 9].map(d => s + d).filter(q => q >= 0 && q < 64 && Math.abs((q & 7) - (s & 7)) < 2));
+    const hit = (pw, b) => b >> 3 === (pw >> 3) - 1 && Math.abs((b & 7) - (pw & 7)) === 1, all = [];
+    for (let pw = 8; pw < 56; pw++) for (let k = 0; k < 64; k++) for (let b = 0; b < 64; b++) for (const w of [0, 1]) {
+      const i = ix(w, k, b, pw);
+      if (k === b || k === pw || b === pw || near[k].includes(b) || (w && hit(pw, b))) { T[i] = 3; continue; }
+      if (w && pw < 16 && k !== pw - 8 && b !== pw - 8 && (!near[b].includes(pw - 8) || near[k].includes(pw - 8))) T[i] = 1;
+      else if (!w && (near[b].every(q => q === k || near[k].includes(q) || hit(pw, q)) || (near[b].includes(pw) && !near[k].includes(pw)))) T[i] = 2;
+      else all.push([w, k, b, pw]);
+    }
+    for (let go = true; go;) { go = false; for (const [w, k, b, pw] of all) {
+      const i = ix(w, k, b, pw); if (T[i]) continue; let win = false, draw = false, open = false; const see = v => { if (v === 1) win = true; else if (v === 2) draw = true; else if (!v) open = true; };
+      if (w) { for (const q of near[k]) if (q !== pw) see(T[ix(0, q, b, pw)]); const o = pw - 8; if (o > 7 && o !== k && o !== b) { see(T[ix(0, k, b, o)]); if (pw >= 48 && o - 8 !== k && o - 8 !== b) see(T[ix(0, k, b, o - 8)]); } T[i] = win ? 1 : open ? 0 : 2; }
+      else { for (const q of near[b]) if (q !== k && !hit(pw, q) && !near[k].includes(q)) see(q === pw ? 2 : T[ix(1, k, q, pw)]); T[i] = draw ? 2 : open ? 0 : 1; }
+      if (T[i]) go = true;
+    } }
+    KPK = (w, k, b, pw) => T[ix(w, k, b, pw)] === 1;
+  }
+  function kpk(p, s) { // s = casa do peão; devolve pontuação do ponto de vista das claras
+    if (!KPK) buildKPK();
+    const up = p.b[s] > 0, to = q => up ? (q >> 4) * 8 + (q & 7) : (7 - (q >> 4)) * 8 + (q & 7), win = KPK(p.side > 0 === up ? 1 : 0, to(up ? p.kw : p.kb), to(up ? p.kb : p.kw), to(s));
+    return win ? (up ? 1 : -1) * (620 + 12 * (6 - (to(s) >> 3)) - 3 * Math.abs((to(up ? p.kw : p.kb) >> 3) - Math.max(0, (to(s) >> 3) - 2))) : 0;
+  }
+  function passed(p) {
+    let n = 0; for (let s = 16; s < 112; s++) {
+      if (s & 0x88) { s += 7; continue; } const v = p.b[s]; if (v !== P && v !== -P) continue;
+      let free = true; for (let q = s - 16 * v; free && !(q & 0x88); q -= 16 * v) for (const e of [-1, 0, 1]) if (!(q + e & 0x88) && p.b[q + e] === -v) free = false;
+      if (free) n += v * PASS[v > 0 ? s >> 4 : 7 - (s >> 4)];
+    } return n;
+  }
+  const PASS = [0, 150, 90, 55, 32, 18, 10, 0];
+
   function evaluate(p) {
-    let score = 0, heavy = 0;
+    let score = 0, heavy = 0, pawns = 0, lone = -1;
     for (let s = 0; s < 128; s++) {
       if (s & 0x88) { s += 7; continue; }
       const v = p.b[s]; if (!v) continue;
       const t = v < 0 ? -v : v;
       if (t === K) continue;
-      if (t !== P) heavy += VALUE[t];
+      if (t !== P) heavy += VALUE[t]; else { pawns++; lone = s; }
       const r = v > 0 ? s >> 4 : 7 - (s >> 4);
       score += (v > 0 ? 1 : -1) * (VALUE[t] + PST[t][r * 8 + (s & 7)]);
     }
     if (p.kw < 0 || p.kb < 0) return score * p.side;
     if (heavy > 2600) score += PST[K][(p.kw >> 4) * 8 + (p.kw & 7)] - PST[K][(7 - (p.kb >> 4)) * 8 + (p.kb & 7)];
     else {
+      if (!heavy && pawns === 1) return kpk(p, lone) * p.side;
+      if (pawns) score += passed(p);
       score += 8 * (center(p.kb) - center(p.kw));
       // final ganho: empurra o rei fraco para a borda e aproxima o forte
       if (Math.abs(score) > 350) {
@@ -324,6 +385,17 @@ function ChessEngine() {
     return out;
   }
 
+  // Algum outro lance chega a `limit`? Serve para provar que a solução é única.
+  function rival(p, move, limit, depth, ms) {
+    const s = searcher(p, ms);
+    for (const m of legal(p)) {
+      if (uci(m) === move) continue;
+      make(p, m); let v; try { v = -s.ab(depth - 1, -limit, -limit + 1, 1); } catch (e) { if (e !== 'tempo') throw e; v = limit; }
+      unmake(p); if (v >= limit) return true;
+    }
+    return false;
+  }
+
   // Nível: depth baixo + ruído = adversário que erra como iniciante.
   const LEVELS = [
     { depth: 1, noise: 170, slip: .22 }, { depth: 2, noise: 80, slip: .09 },
@@ -351,6 +423,6 @@ function ChessEngine() {
     return d.type === 'play' ? { move: choose(p, d.level) } : best(p, d.depth, d.ms);
   }
 
-  return { START, parse, fen, sq, name, uci, legal, find, make, unmake, inCheck, isMate, outcome, matesIn, keepsMate, san, material, best, choose, replay, handle, bareDraw };
+  return { START, parse, fen, sq, name, uci, legal, find, make, unmake, inCheck, isMate, outcome, matesIn, keepsMate, san, material, attackers, loose, rival, evaluate, VALUE, MATE, best, choose, replay, handle, bareDraw };
 }
 if (typeof module !== 'undefined') module.exports = ChessEngine;
