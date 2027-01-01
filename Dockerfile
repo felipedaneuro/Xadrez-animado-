@@ -6,6 +6,8 @@ COPY js ./js
 COPY fonts ./fonts
 COPY icons ./icons
 COPY dist ./dist
+COPY vendor ./vendor
+COPY tools/uci.js ./tools/uci.js
 COPY server ./server
 RUN mkdir -p /data && chown node:node /data
 USER node

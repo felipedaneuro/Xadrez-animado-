@@ -1,5 +1,7 @@
 .git
 node_modules
 tests
-tools
+tools/*
+!tools/uci.js
 *.md
+!vendor/stockfish/LEIA-ME.md

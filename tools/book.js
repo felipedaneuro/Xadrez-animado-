@@ -32,7 +32,7 @@ for (const f of 'abcde') for (const row of fs.readFileSync(path.join(dir, f + '.
 for (const [n, l] of OPENINGS) { const p = E.parse(), out = typeof l === 'string' ? l.split(' ') : l; for (const u of out) { const m = E.find(p, u); add(p, m); E.make(p, m); } add(p); lines.push([n, out, 1]); }
 if (mode === 'nota') {
   const [i, n, ms] = rest.map(Number), all = [...seen], o = {};
-  all.forEach(([k, v], j) => { if (j % n === i) { const p = E.parse(v.fen); o[k] = E.outcome(p) ? 0 : Math.round(E.best(p, 8, ms).score); } }); console.log(JSON.stringify(o));
+  (async () => { const sf = require('./uci.js')(); for (let j = i; j < all.length; j += n) { const [k, v] = all[j], p = E.parse(v.fen); o[k] = E.outcome(p) ? 0 : (await sf.ask(v.fen, ms)).score; } sf.quit(); console.log(JSON.stringify(o)); })();
 } else if (mode === 'monta') {
   const ev = Object.assign({}, ...rest.map(f => JSON.parse(fs.readFileSync(f)))), count = [0, 0, 0];
   const by = new Map(); for (const [n, l, own] of lines) { const s = l.join(' '); if (!by.has(s) || own) by.set(s, n); }
@@ -43,6 +43,6 @@ if (mode === 'nota') {
     for (const x of l.slice(c)) { const a = ev[key(p)]; E.make(p, E.find(p, x)); const loss = a + ev[key(p)], q = loss >= 140 ? 2 : loss >= 70 ? 1 : 0; if (!Number.isFinite(loss)) throw Error('sem nota ' + s); count[q]++; u += x + ['', '?', '#'][q]; }
     const n = by.get(s); if (!id.has(n)) { id.set(n, names.length); names.push(n); } t += `${c}${u},${id.get(n).toString(36)};`; prev = l;
   }
-  process.stdout.write(`// Livro de aberturas. Gerado por tools/book.js; não edite à mão.\n// Linhas: github.com/lichess-org/chess-openings (CC0). Cada registro: lances herdados da linha anterior, lances novos, nome.\n// "?" = lance duvidoso e "#" = lance ruim, segundo o motor do jogo.\nconst BOOK_NAMES = ${JSON.stringify(names.join('|'))};\nconst BOOK_LINES = ${JSON.stringify(t)};\nif (typeof module !== 'undefined') module.exports = { BOOK_NAMES, BOOK_LINES };\n`);
+  process.stdout.write(`// Livro de aberturas. Gerado por tools/book.js; não edite à mão.\n// Linhas: github.com/lichess-org/chess-openings (CC0). Cada registro: lances herdados da linha anterior, lances novos, nome.\n// "?" = lance duvidoso e "#" = lance ruim, segundo o Stockfish 19 leve.\nconst BOOK_NAMES = ${JSON.stringify(names.join('|'))};\nconst BOOK_LINES = ${JSON.stringify(t)};\nif (typeof module !== 'undefined') module.exports = { BOOK_NAMES, BOOK_LINES };\n`);
   console.error(keys.length, 'linhas', seen.size, 'posições', names.length, 'nomes; lances bons/duvidosos/ruins', count);
 } else if (mode === 'nomes') console.log([...new Set(lines.map(l => l[0]))].filter((_, i) => i % 37 === 0).join('\n'), '\n', seen.size, 'posições');

@@ -34,7 +34,8 @@ function engine() {
   return d => w ? new Promise(ok => { d.id = ++n; open.set(n, { d, ok }); w.postMessage(d); }) : local(d);
 }
 const brain = engine(), lab = engine();
-const evalAt = (ask, start, moves, ms = 220, depth = 5) => ask({ type: 'eval', start, moves, depth, ms });
+// Toda avaliação passa pelo Stockfish; enquanto ele carrega, ou se não carregar, responde o motor da casa
+const evalAt = async (ask, start, moves, ms = 220, depth = 5) => await Master.ask({ start, moves, ms }) || ask({ type: 'eval', start, moves, depth, ms });
 const clip = v => Math.max(-1200, Math.min(1200, v));
 const openingAt = moves => Library.name(moves);
 
@@ -42,9 +43,10 @@ const openingAt = moves => Library.name(moves);
 let studying = false;
 async function study() {
   if (studying) return; studying = true;
+  for (let i = 0; Master.state === 'load' && i < 40; i++) await wait(250); // estudo raso não vale a pena: espera o Stockfish
   for (let n = 0; n < 12 && !document.hidden; n++) {
     if ($('.board')) break; const fen = Memory.next(); if (!fen) break;
-    const e = await brain({ type: 'eval', start: fen, moves: [], depth: 14, ms: 2600 }); Memory.put(fen, e);
+    const e = await evalAt(brain, fen, [], 2600, 14); Memory.put(fen, e);
     const t = $('#mem'); if (t) t.textContent = memo(); await wait(400);
   }
   studying = false; Cloud.sync(S.share);
@@ -100,7 +102,7 @@ const fate = () => { S.kills = S.kills?.length ? S.kills : shuffle(Object.keys(K
 const boom_ = (k, o, at) => snd.fx(k, { ...o, rockets: ROCKETS }, at);
 
 // ---------- Ajustes ----------
-const about = () => `Versão ${VERSION}. ${{ ready: 'Guardada neste aparelho: funciona sem internet.', file: 'Arquivo único: funciona sem internet.', web: 'Esta página precisa de internet para abrir; aberta, calcula tudo no aparelho.' }[Offline.state]}`;
+const about = () => `Versão ${VERSION}. ${{ on: 'Análise: Stockfish 19 leve.', load: 'Carregando o Stockfish…' }[Master.state] || 'Análise: motor da casa.'} ${{ ready: 'Guardada neste aparelho: funciona sem internet.', file: 'Arquivo único: funciona sem internet.', web: 'Esta página precisa de internet para abrir; aberta, calcula tudo no aparelho.' }[Offline.state]}`;
 function settings() {
   const draw = () => {
     over.innerHTML = `<div class="sheet" role="dialog" aria-modal="true" aria-label="Ajustes"><div><h2>Ajustes</h2>
@@ -222,8 +224,8 @@ function playGame(G) {
   }
   async function reply() {
     busy = true; hud();
-    const played = line(), lived = !fin && Math.random() < [0, .35, .8, 1][G.rival] && Memory.get(pos), known = lived ? { u: lived.u } : !fin && (G.rival > 0 || Math.random() < .5) ? Library.pick(pos, [2, 1, 0, 0][G.rival]) : null; // quanto mais forte, mais exigente com o livro
-    const ask = known ? Promise.resolve({ move: known.u }) : brain({ type: 'play', start, moves: played, level: G.rival });
+    const played = line(), lived = !fin && Math.random() < [0, .35, .8, 1, 0][G.rival] && Memory.get(pos), known = lived ? { u: lived.u } : !fin && (G.rival > 0 || Math.random() < .5) ? Library.pick(pos, [2, 1, 0, 0, 0][G.rival]) : null; // quanto mais forte, mais exigente com o livro
+    const ask = known ? Promise.resolve({ move: known.u }) : r.uci ? Master.ask({ start, moves: played, ms: 700, elo: r.uci }).then(a => a || brain({ type: 'play', start, moves: played, level: G.rival })) : brain({ type: 'play', start, moves: played, level: fin ? 4 : G.rival });
     const [a] = await Promise.all([ask, wait(known ? 480 + Math.random() * 300 : 620)]);
     if (!alive() || done) return;
     play(Chess.find(pos, a.move), false);
@@ -440,6 +442,6 @@ function confetti() {
 lobby();
 // Aviso de versão nova: só na tela inicial, nunca no meio da partida
 function news() { const w = $('.lobby'); if (!w || !Offline.ready || $('#news')) return; w.insertAdjacentHTML('afterbegin', `<button id="news" class="resume"><span></span><b>Versão nova pronta. Atualizar agora</b>${ICON.next}</button>`); $('#news').onclick = () => Offline.apply(); }
-Offline.start(news);
+Offline.start(news); setTimeout(() => Master.start(() => { const v = $('#ver'); if (v) v.textContent = about(); }), 300);
 setTimeout(() => Library.size(), 900); setTimeout(() => Cloud.sync(S.share), 3000); addEventListener('online', () => Cloud.sync(S.share));
 }

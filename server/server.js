@@ -1,9 +1,7 @@
 // Servidor do Xadrez animado: entrega o jogo instalável e amplia a base de posições estudadas. Node puro, sem dependências.
 // Quem joga envia só POSIÇÕES. O lance e a nota gravados são sempre calculados aqui, então ninguém consegue plantar lance ruim.
-const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto'), { Worker, isMainThread, parentPort } = require('worker_threads');
-const root = path.join(__dirname, '..'), E = require('../js/engine.js')();
-if (!isMainThread) { parentPort.on('message', ({ fen, ms }) => { let r = null; try { r = E.best(E.parse(fen), 16, ms); } catch {} parentPort.postMessage(r); }); return; }
-
+const http = require('http'), fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
+const root = path.join(__dirname, '..'), E = require('../js/engine.js')(), uci = require('../tools/uci.js');
 const PORT = +process.env.PORT || 3000, DATA = process.env.DATA_DIR || '/data', THINK = +process.env.THINK_MS || 4000, REST = +process.env.REST_MS || 4000;
 const MAX_BODY = 64 * 1024, MAX_LINES = 200, MAX_QUEUE = 5000, MAX_BASE = 200000, PER_HOUR = 400, PAGE = 4000, LINE = /^([1-8pnbrqkPNBRQK/]{15,71} [wb] (?:-|[KQkq]{1,4}))\|([a-h][1-8][a-h][1-8][nbrq]?)\|(-?\d{1,6})\|(\d{1,2})$/;
 fs.mkdirSync(DATA, { recursive: true }); const BASE = path.join(DATA, 'base.txt'), QUEUE = path.join(DATA, 'fila.txt'), read = f => fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : [];
@@ -11,19 +9,20 @@ const base = read(BASE).filter(l => LINE.test(l)), known = new Set([...require('
 let dirty = false; const flush = () => { if (!dirty) return; dirty = false; fs.writeFileSync(QUEUE + '.tmp', [...queue].join('\n')); fs.renameSync(QUEUE + '.tmp', QUEUE); }; setInterval(flush, 5000).unref();
 
 // ---- Estudo: uma posição por vez, com descanso, para não monopolizar o aparelho
-let worker, busy = null; const start = () => { worker = new Worker(__filename); worker.on('message', done); worker.on('error', e => { console.error('estudo:', e.message); if (busy) { queue.delete(busy); dirty = true; busy = null; } start(); }); };
+// O Stockfish roda em processo separado, então o atendimento nunca espera por ele. Se cair, sobe de novo na posição seguinte.
+let sf = uci(), busy = null;
 function done(r) {
   const k = busy; busy = null; queue.delete(k); dirty = true; known.add(k);
-  if (r && r.move) { const l = `${k}|${r.move}|${Math.round(r.score)}|${r.depth}`; base.push(l); fs.appendFileSync(BASE, l + '\n'); }
+  if (r && r.move) { const l = `${k}|${r.move}|${Math.round(r.score)}|${Math.min(99, r.depth)}`; base.push(l); fs.appendFileSync(BASE, l + '\n'); }
 }
-function study() { if (!busy && queue.size && base.length < MAX_BASE) { busy = queue.values().next().value; worker.postMessage({ fen: busy + ' - 0 1', ms: THINK }); } }
-start(); setInterval(study, THINK + REST);
+function study() { if (!busy && queue.size && base.length < MAX_BASE) { busy = queue.values().next().value; sf.ask(busy + ' - 0 1', THINK).then(r => { if (!r) { console.error('estudo: motor reiniciado'); sf.quit(); sf = uci(); } done(r); }); } }
+setInterval(study, THINK + REST);
 
 // ---- Arquivos do jogo: só os que o pacote lista; nenhum caminho vem da requisição
-const TYPE = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json' }, files = new Map();
+const TYPE = { html: 'text/html; charset=utf-8', css: 'text/css; charset=utf-8', js: 'text/javascript; charset=utf-8', png: 'image/png', woff2: 'font/woff2', webmanifest: 'application/manifest+json', wasm: 'application/wasm', txt: 'text/plain; charset=utf-8' }, files = new Map();
 const list = JSON.parse(/FILES = (\[.*?\]);/.exec(fs.readFileSync(path.join(root, 'sw.js'), 'utf8'))[1]);
-for (const f of [...list, 'sw.js', 'dist/xadrez-animado.html']) { const raw = fs.readFileSync(path.join(root, f)), ext = f.split('.').pop(); files.set('/' + f, { raw, gz: /png|woff2/.test(ext) ? null : zlib.gzipSync(raw, { level: 9 }), type: TYPE[ext], tag: `"${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16)}"` }); } files.set('/', files.get('/index.html'));
-const SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Content-Security-Policy': "default-src 'self'; script-src 'self' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
+for (const f of [...list, 'sw.js', 'dist/xadrez-animado.html']) { const raw = fs.readFileSync(path.join(root, f)), ext = f.split('.').pop(); files.set('/' + f, { raw, gz: /png|woff2/.test(ext) ? null : zlib.gzipSync(raw, { level: 9 }), type: TYPE[ext] || 'application/octet-stream', tag: `"${crypto.createHash('sha256').update(raw).digest('hex').slice(0, 16)}"` }); } files.set('/', files.get('/index.html'));
+const SAFE = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Content-Security-Policy': "default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
 const send = (res, code, body = '', head = {}) => { res.writeHead(code, { ...SAFE, 'Cache-Control': 'no-store', ...(typeof body === 'object' && !Buffer.isBuffer(body) ? { 'Content-Type': 'application/json; charset=utf-8' } : { 'Content-Type': 'text/plain; charset=utf-8' }), ...head }); res.end(typeof body === 'object' && !Buffer.isBuffer(body) ? JSON.stringify(body) : body); };
 
 const hits = new Map(); setInterval(() => hits.clear(), 36e5).unref(); // limite por endereço, só em memória: nenhum IP é gravado
@@ -41,7 +40,8 @@ function receive(req, res) {
     send(res, 200, { novas, recusadas, fila: queue.size });
   });
 }
-const server = http.createServer((req, res) => {
+const server = http.createServer((req, res) => { try { route(req, res); } catch (e) { console.error('requisição:', e.message); if (!res.headersSent) send(res, 500, 'erro'); else res.destroy(); } });
+function route(req, res) {
   const u = new URL(req.url, 'http://x'), p = u.pathname;
   if (p === '/api/saude') return send(res, 200, { ok: true, base: base.length, fila: queue.size });
   if (p === '/api/base' && req.method === 'GET') { let n = Math.max(0, parseInt(u.searchParams.get('desde')) || 0); if (n > base.length) n = 0; const l = base.slice(n, n + PAGE); return send(res, 200, { de: n, ate: n + l.length, total: base.length, linhas: l }); }
@@ -50,6 +50,6 @@ const server = http.createServer((req, res) => {
   const f = files.get(p); if (!f) return send(res, 404, 'não encontrado'); if (!/^(GET|HEAD)$/.test(req.method)) return send(res, 405, '', { Allow: 'GET, HEAD' });
   const head = { 'Content-Type': f.type, 'Cache-Control': 'no-cache', ETag: f.tag, Vary: 'Accept-Encoding' }; if (req.headers['if-none-match']?.replace(/^W\//, '') === f.tag) return send(res, 304, '', head);
   const gz = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || ''), body = gz ? f.gz : f.raw; if (gz) head['Content-Encoding'] = 'gzip'; head['Content-Length'] = body.length; send(res, 200, req.method === 'HEAD' ? '' : body, head);
-});
+}
 server.requestTimeout = 15000; server.listen(PORT, '0.0.0.0', () => console.log(`Xadrez animado na porta ${PORT}; base ${base.length}, fila ${queue.size}`));
-for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { flush(); process.exit(0); });
+for (const s of ['SIGTERM', 'SIGINT']) process.on(s, () => { flush(); sf.quit(); process.exit(0); });

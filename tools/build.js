@@ -2,7 +2,7 @@
 // Rode depois de qualquer mudança; `node tests/run.js pacote` acusa se esquecer.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), root = path.join(__dirname, '..'), read = f => fs.readFileSync(path.join(root, f));
 function build() {
-  const html = read('index.html').toString(), js = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), files = ['index.html', 'css/style.css', ...js, 'fonts/nunito.woff2', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
+  const html = read('index.html').toString(), js = [...html.matchAll(/<script src="([^"]+)"/g)].map(m => m[1]), files = ['index.html', 'css/style.css', ...js, 'vendor/stockfish/stockfish.js', 'vendor/stockfish/stockfish.wasm', 'vendor/stockfish/Copying.txt', 'fonts/nunito.woff2', 'manifest.webmanifest', 'icons/180.png', 'icons/192.png', 'icons/512.png'];
   const h = crypto.createHash('sha256'); for (const f of files) h.update(f).update(read(f)); const id = h.digest('hex').slice(0, 12);
   const sw = `// Gerado por tools/build.js. Guarda o jogo inteiro no aparelho; a versão nova só entra quando a pessoa aceita.
 const CACHE = 'xadrez-animado-${id}', FILES = ${JSON.stringify(files)};
@@ -16,7 +16,8 @@ addEventListener('fetch', e => {
 `;
   const css = read('css/style.css').toString().replace('../fonts/nunito.woff2', () => 'data:font/woff2;base64,' + read('fonts/nunito.woff2').toString('base64'));
   const one = html.replace(/<link rel="(manifest|icon|apple-touch-icon)"[^>]*>\n/g, '').replace(/<link rel="stylesheet"[^>]*>/, () => `<style>\n${css}</style>`).replace(/<script src="([^"]+)"><\/script>/g, (_, f) => `<script>\n${read(f).toString().replace(/<\/script/gi, '<\\/script')}</script>`);
-  return { 'sw.js': sw, 'dist/xadrez-animado.html': one };
+  const sf = `<script type="text/plain" id="sf-js">${read('vendor/stockfish/stockfish.js').toString().replace(/<\/script/gi, '<\\/script')}</script>\n<script type="text/plain" id="sf-wasm">${read('vendor/stockfish/stockfish.wasm').toString('base64')}</script>\n`, at = one.indexOf('<script>');
+  return { 'sw.js': sw, 'dist/xadrez-animado.html': one.slice(0, at) + sf + one.slice(at) };
 }
 module.exports = build;
 if (require.main === module) { fs.mkdirSync(path.join(root, 'dist'), { recursive: true }); for (const [f, t] of Object.entries(build())) { fs.writeFileSync(path.join(root, f), t); console.log(f, (t.length / 1024).toFixed(0) + ' KB'); } }

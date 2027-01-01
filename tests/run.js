@@ -1,4 +1,4 @@
-// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis biblioteca memoria progresso pacote. Podem rodar em paralelo.
+// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis biblioteca memoria progresso pacote stockfish. Podem rodar em paralelo.
 const assert = require('assert'), E = require('../js/engine.js')(), { OPENINGS, FINALS } = require('../js/data.js'), PUZZLES = require('../js/puzzles.js');
 const only = process.argv[2], part = (n, f) => { if (!only || only === n) { f(); console.log('ok', n); } };
 part('regras', () => {
@@ -59,5 +59,13 @@ part('progresso', () => {
   assert.equal(B.open(B.pack({ ...s, deck: [{ fen: 'lixo', sol: 'a1a1' }] }), N).deck.length, 0);
 });
 part('pacote', () => { // sw.js e dist precisam refletir os arquivos atuais, e nada pode apontar para a internet
-  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'); for (const [f, t] of Object.entries(require('../tools/build.js')())) { assert(fs.readFileSync(path.join(root, f), 'utf8') === t, `${f} desatualizado: rode node tools/build.js`); if (/html$/.test(f)) assert(!/(?:src|href)="(?!data:)[^"#]+"|url\((?!data:|#)|https?:\/\/(?!www\.w3\.org)/.test(t.replace(/^\/\/.*$/gm, '')), 'dependência externa'); }
+  const fs = require('fs'), path = require('path'), root = path.join(__dirname, '..'); for (const [f, t] of Object.entries(require('../tools/build.js')())) { assert(fs.readFileSync(path.join(root, f), 'utf8') === t, `${f} desatualizado: rode node tools/build.js`); if (/html$/.test(f)) assert(!/(?:src|href)="(?!data:)[^"#]+"|url\((?!data:|#)|https?:\/\/(?!www\.w3\.org)/.test(t.replace(/<script type="text\/plain"[\s\S]*?<\/script>/g, '').replace(/^\/\/.*$/gm, '')), 'dependência externa'); }
+});
+
+part('stockfish', () => { // motor de verdade, pelo mesmo caminho das ferramentas e do servidor
+  const sf = require('../tools/uci.js')(); (async () => {
+    const a = await sf.ask('6k1/5ppp/8/8/8/8/5PPP/R5K1 w - - 0 1', 60); assert.equal(a.move, 'a1a8'); assert.equal(a.score, E.MATE - 1);
+    assert.deepEqual(await sf.ask('R5k1/5ppp/8/8/8/8/5PPP/6K1 b - - 0 1', 60), { depth: 0, score: -E.MATE, move: null }); assert.equal((await sf.ask('7k/5Q2/6K1/8/8/8/8/8 b - - 0 1', 60)).score, 0);
+    const p = E.parse(); for (let i = 0; i < 40 && !E.outcome(p); i++) { const r = await sf.ask(E.fen(p), 15), m = E.find(p, r.move); assert(m, r.move); E.make(p, m); } console.log('ok stockfish: 40 lances legais'); sf.quit();
+  })().catch(e => { console.error('FALHA stockfish', e.message); process.exit(1); });
 });

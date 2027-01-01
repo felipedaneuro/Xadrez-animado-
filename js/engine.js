@@ -396,10 +396,11 @@ function ChessEngine() {
     return false;
   }
 
-  // Nível: depth baixo + ruído = adversário que erra como iniciante.
+  // Nível: depth baixo + ruído + lance ao acaso (slip). Os quatro primeiros foram ajustados em partidas contra o Stockfish com Elo limitado
+  // (Dona Rita e Barão) e entre si (Zuca e Téo). O último, em força total, defende os finais e substitui o Stockfish se ele não carregar.
   const LEVELS = [
-    { depth: 1, noise: 170, slip: .22 }, { depth: 2, noise: 80, slip: .09 },
-    { depth: 3, noise: 28, slip: .02 }, { depth: 7, ms: 900 }];
+    { depth: 1, noise: 170, slip: .27 }, { depth: 2, noise: 105, slip: .18 },
+    { depth: 3, noise: 130, slip: .09 }, { depth: 3, noise: 47, slip: .01 }, { depth: 7, ms: 900 }];
   function choose(p, level) {
     const L = LEVELS[level];
     if (L.ms) return best(p, L.depth, L.ms).move;

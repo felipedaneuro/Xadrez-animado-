@@ -49,7 +49,13 @@ const FACES = {
     <path d="M20 78q0-16 40-16t40 16q0 22-40 22T20 78z" fill="#48c98d"/><circle cx="50" cy="68" r="2.800" fill="#1b6644"/><circle cx="70" cy="68" r="2.800" fill="#1b6644"/>
     ${eyes(38, 82, 42, 9.500, m, '#239160')}${m === 'shock' ? '' : '<circle cx="82" cy="42" r="12.500" fill="none" stroke="#ffc800" stroke-width="3"/><path d="M94 46q6 16 2 32" fill="none" stroke="#ffc800" stroke-width="1.800"/>'}
     <path d="M60 74q-9-5-15 1-5 4-9 0 3 8 12 6 8-1 12-5 4 4 12 5 9 2 12-6-4 4-9 0-6-6-15-1z" fill="#34444f"/>${mouth(60, 86, 15, m)}${m === 'shock' || m === 'happy' ? '' : '<path d="M42 87l3.500 6 3.500-6zM71 87l3.500 6 3.500-6z" fill="#fff"/>'}
-    <path d="M36 27h48q3 0 3 3t-3 3H36q-3 0-3-3t3-3z" fill="#34444f"/><path d="M44 2h32l-2 26H46z" fill="#34444f"/><path d="M45 19h30l-.6 7H45.600z" fill="#ff4b4b"/>`
+    <path d="M36 27h48q3 0 3 3t-3 3H36q-3 0-3-3t3-3z" fill="#34444f"/><path d="M44 2h32l-2 26H46z" fill="#34444f"/><path d="M45 19h30l-.6 7H45.600z" fill="#ff4b4b"/>`,
+  jabuti: m => `<path d="M6 120q0-62 54-62t54 62z" fill="#7a5230"/><path d="M14 120q0-54 46-54t46 54z" fill="#9a6b3f"/><g fill="#c9a15a"><path d="M20 92l12-10 9 8-4 14-15 2zM100 92L88 82l-9 8 4 14 15 2z"/></g>
+    <path d="M40 120q-2-22 4-36h32q6 14 4 36z" fill="#8fa65a"/><path d="M44 104q16 8 32 0M43 113q17 8 34 0" fill="none" stroke="#6f8540" stroke-width="3" stroke-linecap="round"/>
+    <path d="M26 52q0-36 34-36t34 36q0 38-34 38T26 52z" fill="#a9c06c"/><path d="M80 24q14 10 14 28 0 28-20 36 14-32 6-64z" fill="#8fa65a"/><g fill="#8fa65a"><circle cx="50" cy="25" r="3.500"/><circle cx="61" cy="22" r="2.600"/><circle cx="69" cy="28" r="3"/></g>
+    ${eyes(43, 77, 50, 8.500, m, '#8fa65a')}<g fill="none" stroke="#5a4632" stroke-width="2.600"><circle cx="43" cy="51" r="12.500"/><circle cx="77" cy="51" r="12.500"/><path d="M55.500 49q4.500-3 9 0"/></g>
+    <path d="M28 36q8-9 22-3-2 5-10 4t-12-1zM92 36q-8-9-22-3 2 5 10 4t12-1z" fill="#fff"/><circle cx="55" cy="67" r="1.800" fill="#5a6b33"/><circle cx="65" cy="67" r="1.800" fill="#5a6b33"/>${mouth(60, 75, 13, m)}
+    ${m === 'happy' || m === 'shock' ? '' : '<path d="M52 84q8 3 16 0-1 15-8 18-7-3-8-18z" fill="#fff"/>'}`
 };
 const face = (id, mood = 'calm') => `<svg viewBox="0 0 120 120" aria-hidden="true">${FACES[id](mood)}</svg>`;
 
