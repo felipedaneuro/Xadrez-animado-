@@ -321,7 +321,7 @@ function ChessEngine() {
   }
 
   // ---- Busca ----
-  function searcher(p, ms) {
+  function searcher(p, ms, span = 99) { // span: quantas capturas seguidas a conta acompanha
     const tt = new Map(), killers = [], stop = Date.now() + ms;
     let nodes = 0;
     const tick = () => { if ((++nodes & 1023) === 0 && Date.now() > stop) throw 'tempo'; };
@@ -329,14 +329,14 @@ function ChessEngine() {
       for (const m of list) m.o = best && uci(m) === best ? 1e6 : m.c ? 1e5 + VALUE[Math.abs(m.c)] * 10 - VALUE[Math.abs(m.p)] : m.pr === Q ? 9e4 : killers[ply] === m.f * 128 + m.t ? 8e4 : 0;
       return list.sort((a, b) => b.o - a.o);
     };
-    function quiet(a, b) {
+    function quiet(a, b, left = span) {
       tick();
-      const e = evaluate(p); if (e >= b) return e; if (e > a) a = e;
+      const e = evaluate(p); if (e >= b || !left) return e; if (e > a) a = e;
       for (const m of order(pseudo(p, true))) {
         if (e + VALUE[Math.abs(m.c)] + (m.pr ? 800 : 0) + 150 < a) continue;
         make(p, m);
         if (inCheck(p, -p.side)) { unmake(p); continue; }
-        let v; try { v = -quiet(-b, -a); } finally { unmake(p); }
+        let v; try { v = -quiet(-b, -a, left - 1); } finally { unmake(p); }
         if (v >= b) return v; if (v > a) a = v;
       }
       return a;
@@ -396,14 +396,60 @@ function ChessEngine() {
     return false;
   }
 
-  // Nível: depth baixo + ruído + lance ao acaso (slip). Os quatro primeiros foram ajustados em partidas contra o Stockfish com Elo limitado
-  // (Dona Rita e Barão) e entre si (Zuca e Téo). O último, em força total, defende os finais e substitui o Stockfish se ele não carregar.
+  // ---- Adversários ----
+  // Téo, Zuca e Dona Rita não sorteiam lance ruim: escolhem o melhor lance entre o que enxergaram, e cada um deixa de ver coisas diferentes.
+  // depth: lances à frente; noise: gosto do momento, em centésimos de peão; span: trocas seguidas que acompanha; miss: chance de não ver a resposta r; skip: de não ver a própria captura.
+  // Todos foram ajustados em partidas contra o Stockfish com Elo limitado e entre si. O último, em força total, defende os finais e substitui o Stockfish se ele não carregar.
+  const near = (a, b) => Math.max(Math.abs((a >> 4) - (b >> 4)), Math.abs((a & 7) - (b & 7)));
+  // Linha difícil de notar: diagonal, cavalo ou peça que vem de longe; fácil: a peça que acabou de se mexer
+  const hidden = (x, last) => { const t = Math.abs(x.p); return (t === N || t === B ? .1 : t === P ? -.12 : 0) + (near(x.f, x.t) > 2 ? .15 : 0) - (last && x.f === last.t ? .2 : 0); };
   const LEVELS = [
-    { depth: 1, noise: 170, slip: .27 }, { depth: 2, noise: 105, slip: .18 },
-    { depth: 3, noise: 130, slip: .09 }, { depth: 3, noise: 47, slip: .01 }, { depth: 7, ms: 900 }];
+    { depth: 2, noise: 90, span: 2, // Téo esquece peça solta e não repara em captura de graça
+      miss: (x, c) => x.c ? .57 + hidden(x, c.last) - (Math.abs(x.c) === Q ? .1 : 0) : c.check ? .7 : 0, skip: m => .5 + hidden(m) },
+    { depth: 2, noise: 35, span: 6, // Zuca só olha para o ataque: não vê o que chega perto do próprio rei
+      miss: (x, c) => c.check || near(x.t, c.king) < 3 ? .58 : x.c ? .08 + hidden(x, c.last) / 2 : 0, skip: m => .05, attack: 9 },
+    { depth: 2, noise: 95, span: 2, // Dona Rita não larga peça, mas se perde em sacrifício e em conta longa
+      miss: (x, c) => (c.sac || c.fork()) && !isMate(c.p) ? .9 : 0, skip: () => 0 },
+    { depth: 3, noise: 47, slip: .01 }, { depth: 7, ms: 900 }];
+  function human(p, L) {
+    const s = searcher(p, 2500, L.span), me = p.side, last = p.stack.length ? p.stack[p.stack.length - 1].m : null, all = legal(p), memo = new Map();
+    const blind = (x, chance) => { const k = x.f * 128 + x.t; if (!memo.has(k)) memo.set(k, Math.random()); return memo.get(k) < chance; }; // a mesma linha é vista ou não durante o lance inteiro
+    const seen = all.filter(m => !m.c || (last && m.t === last.t) || Math.random() >= L.skip(m)), moves = seen.length ? seen : all; let top = null, tv = -Infinity;
+    for (const m of moves) {
+      make(p, m); let v;
+      try {
+        const o = outcome(p); if (o) v = o === 'mate' ? MATE : 0;
+        else {
+          v = -evaluate(p); const king = me > 0 ? p.kw : p.kb; let low = Infinity;
+          for (const x of legal(p)) {
+            const sac = x.c && VALUE[Math.abs(x.p)] > VALUE[Math.abs(x.c)] + 50 && attackers(p, x.t, me).length > 0; make(p, x);
+            try { if (!blind(x, L.miss(x, { last, king, sac, p, check: inCheck(p), fork: () => fork(p, x.t, me) }))) low = Math.min(low, s.ab(L.depth - 2, -Infinity, low, 2)); } finally { unmake(p); }
+          }
+          if (low < Infinity) v = low;
+          if (L.attack) v += L.attack * zeal(p, m, me);
+        }
+      } catch (e) { if (e !== 'tempo') throw e; v = -evaluate(p); } finally { unmake(p); }
+      if (Math.abs(v) < MATE - 200) v += (Math.random() * 2 - 1) * L.noise;
+      if (v > tv) { tv = v; top = m; }
+    }
+    return uci(top);
+  }
+  // A peça que chegou em s ameaça duas de uma vez?
+  function fork(p, s, me) {
+    const t = Math.abs(p.b[s]); let n = 0;
+    for (let q = 0; q < 128 && n < 2; q++) { const v = q & 0x88 ? 0 : p.b[q] * me; if (v > P && (v === K || VALUE[v] > VALUE[t] + 50 || !attackers(p, q, me).length) && attackers(p, q, -me).includes(s)) n++; }
+    return n > 1;
+  }
+  // Vontade de atacar: xeque, casas em volta do rei rival sob mira, dama na briga; rocar e se defender não têm graça
+  function zeal(p, m, me) {
+    const k = me > 0 ? p.kb : p.kw; let n = inCheck(p) ? 5 : 0; if (k < 0) return 0;
+    for (const d of ALL) if (!(k + d & 0x88)) n += attackers(p, k + d, me).length;
+    return n - (m.fl > 2 ? 6 : 0) + (Math.abs(m.p) === P && near(m.t, k) < 4 ? 2 : 0) + (Math.abs(m.p) === Q && near(m.t, k) < near(m.f, k) ? 2 : 0);
+  }
   function choose(p, level) {
     const L = LEVELS[level];
     if (L.ms) return best(p, L.depth, L.ms).move;
+    if (L.miss) return human(p, L);
     const moves = legal(p);
     if (Math.random() < L.slip) return uci(moves[Math.random() * moves.length | 0]);
     const s = searcher(p, 2500); let top = null, tv = -Infinity;

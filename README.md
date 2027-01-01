@@ -5,6 +5,7 @@ Jogo de xadrez em português para aprender jogando: partidas contra cinco advers
 Abra `index.html` no navegador. Não há dependências e nada é buscado na internet: fonte, livro e motor vêm no pacote.
 
 - `js/engine.js`: regras, busca e tabela exata de rei e peão contra rei (roda em Web Workers)
+- Erros dos adversários (`human` em `js/engine.js`): Téo não vê peça solta, Zuca esquece o próprio rei, Dona Rita não vê garfo nem sacrifício. Nada é sorteado entre lances ruins; eles escolhem o melhor do que enxergaram
 - `js/data.js`: adversários, aberturas, finais e temas
 - `js/book.js`, `js/library.js`: livro com 3.873 linhas de abertura (lichess-org/chess-openings, CC0), avaliadas pelo Stockfish
 - `js/learned.js`, `js/memory.js`: posições estudadas a fundo; a memória cresce com as partidas de cada aparelho
@@ -18,7 +19,7 @@ Abra `index.html` no navegador. Não há dependências e nada é buscado na inte
 - `js/board.js`: tabuleiro, toque, arraste e teclado
 - `js/app.js`: telas, partida, treino, revisão e progresso (localStorage)
 
-Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`, `biblioteca`, `memoria`, `progresso`, `pacote`, `stockfish`, `senha`. `tools/check.js` confere as táticas no Stockfish.
+Testes: `node tests/run.js`, ou uma parte por vez em paralelo: `regras`, `livro`, `cores`, `taticas0`, `taticas1`, `taticas2`, `finais`, `niveis`, `humanos`, `biblioteca`, `memoria`, `progresso`, `pacote`, `stockfish`, `senha`. `tools/check.js` confere as táticas no Stockfish.
 
 Peças, personagens, música e sons são originais. Projeto sem vínculo com o Duolingo.
 

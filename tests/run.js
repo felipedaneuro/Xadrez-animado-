@@ -1,4 +1,4 @@
-// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis biblioteca memoria progresso pacote stockfish senha. Podem rodar em paralelo.
+// node tests/run.js [parte] — partes: regras livro cores taticas0 taticas1 taticas2 finais niveis humanos biblioteca memoria progresso pacote stockfish senha. Podem rodar em paralelo.
 const assert = require('assert'), E = require('../js/engine.js')(), { OPENINGS, FINALS } = require('../js/data.js'), PUZZLES = require('../js/puzzles.js');
 const only = process.argv[2], part = (n, f) => { if (!only || only === n) { f(); console.log('ok', n); } };
 part('regras', () => {
@@ -22,6 +22,15 @@ for (const k of [0, 1, 2]) part('taticas' + k, () => {
 });
 part('finais', () => { for (const f of FINALS) { const p = E.parse(f.fen); let o; while (!(o = E.outcome(p)) && p.stack.length < 130) E.make(p, E.find(p, E.best(p, 9, 130).move)); const r = o === 'mate' ? (p.side === f.me ? 0 : 1) : .5; console.log(f.name, o, p.stack.length, 'lances'); assert(o && r >= f.goal, f.name); } });
 part('niveis', () => { let w = 0; for (let g = 0; g < 4; g++) { const p = E.parse(), me = g % 2 ? -1 : 1; let o; while (!(o = E.outcome(p)) && p.full < 120) E.make(p, E.find(p, E.choose(p, p.side === me ? 2 : 0))); if (o === 'mate' && p.side !== me) w++; } console.log('nível 3 venceu o nível 1:', w, 'de 4'); assert(w >= 3); });
+part('humanos', () => { // cada um erra do seu jeito: quantas vezes em 100 a ameaça passa despercebida
+  const allows = (fen, level, threat, works, n = 150) => { let bad = 0; for (let i = 0; i < n; i++) { const p = E.parse(fen); E.make(p, E.find(p, E.choose(p, level))); const m = E.find(p, threat); if (m) { E.make(p, m); if (works(p, m)) bad++; } } return bad / n * 100; };
+  const safe = (p, m) => !E.legal(p).some(x => x.t === m.t); // ninguém captura a peça que chegou
+  const T = { solta: ['rn1qkbnr/pbpppppp/1p6/8/8/6P1/PPPPPP1P/RNBQK1NR w KQkq - 0 1', 'b7h1', safe], rei: ['r1bqkbnr/pppp1ppp/2n5/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR b KQkq - 3 3', 'h5f7', E.isMate], garfo: ['r3k2r/pp3ppp/4b3/1N6/8/8/PPP2PPP/3R2K1 b kq - 0 1', 'b5c7', (p, m) => E.inCheck(p) && safe(p, m) && p.b[0] === -4] }, r = {};
+  for (const k in T) { r[k] = [0, 1, 2, 3].map(l => allows(T[k][0], l, T[k][1], T[k][2])); console.log(k.padEnd(6), ['Téo', 'Zuca', 'Rita', 'Barão'].map((n, i) => `${n} ${r[k][i].toFixed(0)}%`).join('  ')); }
+  assert(r.solta[0] > 25 && r.solta[2] < 5, 'Téo esquece peça solta; Rita não'); assert(r.rei[1] > 12 && r.rei[2] < 5, 'Zuca esquece o próprio rei; Rita não'); assert(r.garfo[2] > 25 && r.garfo[3] < r.garfo[2] / 2, 'Rita não vê o garfo; Barão vê');
+  let castle = [0, 0]; for (let i = 0; i < 200; i++) for (const l of [1, 2]) { const p = E.parse('r1bqk2r/pppp1ppp/2n2n2/2b1p3/2B1P3/2NP1N2/PPP2PPP/R1BQK2R w KQkq - 0 6'); if (E.choose(p, l) === 'e1g1') castle[l - 1]++; } console.log('roca quando pode: Zuca', castle[0], 'Rita', castle[1], 'de 200'); assert(castle[0] < castle[1]);
+  const p = E.replay(E.START, 'e2e4 d7d5 e4d5'.split(' ')), q = E.replay(E.START, 'e2e4 e7e5 g1f3 b8c6 f3e5'.split(' ')); let took = 0; for (let i = 0; i < 100; i++) if (E.choose(q, 0) === 'c6e5') took++; console.log('Téo retoma', took, 'de 100'); assert(took > 60, 'retomada é sempre vista');
+});
 part('cores', () => {
   const css = require('fs').readFileSync(__dirname + '/../css/style.css', 'utf8'), v = {};
   for (const [, n, a, b] of css.matchAll(/--([\w-]+):light-dark\((#\w{6}),(#\w{6})\)/g)) v[n] = [a, b];
