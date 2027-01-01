@@ -57,7 +57,8 @@ function route(req, res) {
     if (req.method === 'POST') return collect(req, res, 4096, text => auth.login(req, res, text)); if (!read) return send(res, 405, '', { Allow: 'GET, HEAD, POST' });
     if (inside) return send(res, 303, '', { Location: '/' }); return auth.page(res, auth.ready ? 200 : 503, u.searchParams.has('ok') ? 'O navegador não guardou o acesso. Abra pelo endereço com https e permita cookies.' : '');
   }
-  // 401 sem redirecionar: o service worker nunca confunde a tela de entrada com um arquivo do jogo
+  if (p === '/' && read && !inside) return auth.page(res, auth.ready ? 200 : 503); // a porta de entrada mostra a senha a qualquer cliente, peça ele HTML ou não
+  // O resto é 401 sem redirecionar: o service worker guarda index.html, nunca /, e assim não confunde a tela de entrada com um arquivo do jogo
   if (!inside && !(read && OPEN.has(p))) { const code = auth.ready ? 401 : 503; return read && /text\/html/.test(req.headers.accept || '') ? auth.page(res, code) : send(res, code, 'acesso restrito'); }
   for (const [k, v] of Object.entries(auth.renew(age))) res.setHeader(k, v);
   if (p === '/api/base' && req.method === 'GET') { let n = Math.max(0, parseInt(u.searchParams.get('desde')) || 0); if (n > base.length) n = 0; const l = base.slice(n, n + PAGE); return send(res, 200, { de: n, ate: n + l.length, total: base.length, linhas: l }); }

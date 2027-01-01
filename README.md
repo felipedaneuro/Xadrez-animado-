@@ -37,7 +37,7 @@ Para ouvir e ver cada efeito sem jogar: ajustes (na tela inicial) → Testar son
 
 - **Senha:** cadastre `SENHA_ACESSO` (12 caracteres ou mais) no painel da hospedagem, nunca no repositório. Sem ela, ou se for curta, o jogo fica bloqueado e só `/api/saude` responde. No Coolify, deixe a variável disponível só em execução (não no build) e marcada como literal
 - O acesso dura 180 dias por navegador e se renova com o uso. Trocar a senha derruba todos. Quem já instalou continua jogando sem internet, mas precisa entrar de novo para atualizar e sincronizar
-- Abertos sem senha: saúde, tela de entrada, manifesto, ícones e fonte. O cookie exige `https`; por `http` só funciona em `localhost`
+- Abertos sem senha: saúde, tela de entrada (`/` sem acesso responde 200 com ela; o resto, 401), manifesto, ícones e fonte. O cookie exige `https`; por `http` só funciona em `localhost`
 - `/data/chave.txt` assina os acessos: não publique
 - Porta 3000; volume persistente em `/data`; saúde em `/api/saude`
 - `THINK_MS` e `REST_MS` (padrão 4000 cada): tempo de estudo por posição e descanso entre elas
